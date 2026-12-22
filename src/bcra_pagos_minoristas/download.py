@@ -25,6 +25,7 @@ from .security import (
 
 _LOGGER: logging.Logger = get_logger(__name__)
 _MAX_DOWNLOAD_BYTES: int = 50 * 1024 * 1024
+_INVALID_FILENAME_CHARACTERS: frozenset[str] = frozenset('<>:"|?*')
 _ALLOWED_CONTENT_TYPES: frozenset[str] = frozenset(
     {
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -227,6 +228,8 @@ def _validate_filename(filename: str) -> str:
     if filename in {".", ".."}:
         raise ValueError(f"Unsafe download filename: {filename}")
     if "/" in filename or "\\" in filename or "\x00" in filename:
+        raise ValueError(f"Unsafe download filename: {filename}")
+    if any(character in _INVALID_FILENAME_CHARACTERS for character in filename):
         raise ValueError(f"Unsafe download filename: {filename}")
     if any(ord(character) < 32 for character in filename):
         raise ValueError(f"Unsafe download filename: {filename}")

@@ -242,6 +242,50 @@ def test_discovery_rejects_redirect_to_disallowed_host() -> None:
     assert requested == ["https://example.com/informe-de-pagos-minoristas"]
 
 
+def test_discovery_skips_publication_redirect_to_disallowed_host() -> None:
+    """Log and skip a publication redirect that leaves the allowed host."""
+    index_html = """
+    <html>
+      <a href="/publicaciones/evil-redirect/">evil redirect</a>
+      <a href="/publicaciones/working/">working</a>
+    </html>
+    """
+    working_html = (
+        "<html>"
+        '<a href="/archivos/series-informe-pagos-minoristas-2026-03.xlsx">xlsx</a>'
+        "</html>"
+    )
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Redirect one publication and serve the other."""
+        url = str(request.url)
+        requested.append(url)
+        if url == "https://example.com/informe-de-pagos-minoristas":
+            return httpx.Response(200, text=index_html)
+        if url == "https://example.com/publicaciones/evil-redirect/":
+            return httpx.Response(
+                302,
+                headers={"Location": "https://evil.example/publicaciones/steal/"},
+            )
+        if url == "https://example.com/publicaciones/working/":
+            return httpx.Response(200, text=working_html)
+        return httpx.Response(404, text="not found")
+
+    transport = httpx.MockTransport(handler)
+    request = DiscoveryRequest(
+        source_url="https://example.com/informe-de-pagos-minoristas",
+        match_rules=[r"\.xlsx$"],
+    )
+    with httpx.Client(transport=transport) as client:
+        result = discover_files(request, client=client)
+
+    assert "https://evil.example/publicaciones/steal/" not in requested
+    assert result.selected.url == (
+        "https://example.com/archivos/series-informe-pagos-minoristas-2026-03.xlsx"
+    )
+
+
 def test_discovery_follows_redirect_within_allowed_host() -> None:
     """Follow a redirect that stays on the allowed source host."""
     target_html = '<html><a href="/archivos/2026-05.xlsx">x</a></html>'
@@ -303,7 +347,12 @@ def test_discovery_api_fallback_skips_permalinks_on_other_hosts() -> None:
         if url == "https://www.bcra.gob.ar/publicaciones/report/":
             return httpx.Response(
                 200,
-                text='<html><a href="/archivos/2026-05.xlsx">x</a></html>',
+                text=(
+                    "<html>"
+                    '<a href="https://evil.example/archivos/evil.xlsx">evil</a>'
+                    '<a href="/archivos/2026-05.xlsx">good</a>'
+                    "</html>"
+                ),
             )
         if url == "https://evil.example/publicaciones/report/":
             return httpx.Response(

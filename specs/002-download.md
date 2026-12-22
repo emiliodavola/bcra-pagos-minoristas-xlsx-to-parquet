@@ -61,7 +61,7 @@ Must capture ETag and Last-Modified when available.
 Must expose download metadata required for traceability.
 
 ## D9
-Must validate the target filename before writing: reject empty names, `.`, `..`, path separators, NUL/control characters, hidden names, and names that do not end with `.xlsx`; the resolved target must stay inside `output_dir`.
+Must validate the target filename before writing: reject empty names, `.`, `..`, path separators, invalid characters (`<>:"|?*`), NUL/control characters, hidden names, and names that do not end with `.xlsx`; the resolved target must stay inside `output_dir`.
 
 ## D10
 Must enforce a maximum download size (default 50 MiB, overridable with `max_bytes`) using `Content-Length` when present and the streamed byte count. Oversized responses raise `ValueError` and leave no temporary files.

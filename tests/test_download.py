@@ -82,6 +82,7 @@ def test_download_removes_temp_file_on_stream_failure(tmp_path) -> None:
         "nested\\evil.xlsx",
         ".hidden.xlsx",
         "evil.txt",
+        "foo:bar.xlsx",
         "evil\x00.xlsx",
     ],
 )
@@ -140,6 +141,56 @@ def test_download_rejects_unexpected_content_type(tmp_path) -> None:
         )
         with pytest.raises(ValueError, match="content type"):
             download_file(request, client=client)
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_download_rejects_missing_content_type(tmp_path) -> None:
+    """Reject responses that omit the Content-Type header."""
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, content=b"data")
+    )
+
+    with httpx.Client(transport=transport) as client:
+        request = DownloadRequest(
+            url="https://example.com/data.xlsx",
+            output_dir=tmp_path,
+        )
+        with pytest.raises(ValueError, match="content type"):
+            download_file(request, client=client)
+
+    assert list(tmp_path.iterdir()) == []
+
+
+class _UnexpectedIterationStream(httpx.SyncByteStream):
+    """Stream that fails if its body is iterated."""
+
+    def __iter__(self):
+        """Fail when the response body is read."""
+        raise AssertionError("response body should not be streamed")
+
+
+def test_download_rejects_declared_content_length_above_max(tmp_path) -> None:
+    """Reject an oversized Content-Length before reading the response body."""
+    stream = _UnexpectedIterationStream()
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(
+            200,
+            stream=stream,
+            headers={
+                "Content-Type": XLSX_MEDIA_TYPE,
+                "Content-Length": "100",
+            },
+        )
+    )
+
+    with httpx.Client(transport=transport) as client:
+        request = DownloadRequest(
+            url="https://example.com/data.xlsx",
+            output_dir=tmp_path,
+        )
+        with pytest.raises(ValueError, match="maximum size"):
+            download_file(request, client=client, max_bytes=10)
 
     assert list(tmp_path.iterdir()) == []
 
@@ -211,6 +262,29 @@ def test_download_rejects_redirect_to_disallowed_host(tmp_path) -> None:
             download_file(request, client=client)
 
     assert requested == ["https://example.com/data.xlsx"]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_download_rejects_too_many_redirects(tmp_path) -> None:
+    """Reject redirect chains longer than the configured limit."""
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Redirect every request back to a looped path."""
+        url = str(request.url)
+        requested.append(url)
+        return httpx.Response(302, headers={"Location": "/loop"})
+
+    transport = httpx.MockTransport(handler)
+    with httpx.Client(transport=transport) as client:
+        request = DownloadRequest(
+            url="https://example.com/data.xlsx",
+            output_dir=tmp_path,
+        )
+        with pytest.raises(ValueError, match="Too many redirects"):
+            download_file(request, client=client)
+
+    assert len(requested) == 6
     assert list(tmp_path.iterdir()) == []
 
 
