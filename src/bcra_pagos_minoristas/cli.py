@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import typer
 
 from .config import load_config
 from .logging_utils import get_logger, log_event
+from .models import NormalizedDataset
 from .pipeline import run_all, run_build, run_fetch, run_parse
 
 app = typer.Typer(add_completion=False)
@@ -24,6 +26,18 @@ def _write_metadata(payload: dict, output: Path) -> None:
     """
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(payload, default=str, indent=2), encoding="utf-8")
+
+
+def _normalized_metadata(dataset: NormalizedDataset) -> dict[str, Any]:
+    """Serialize normalized dataset metadata without dataframe contents.
+
+    Args:
+        dataset: Normalized dataset to serialize.
+
+    Returns:
+        Metadata dictionary that excludes the ``sheets`` field.
+    """
+    return dataset.model_dump(by_alias=True, exclude={"sheets"})
 
 
 @app.command()
@@ -85,11 +99,12 @@ def build(
     _LOGGER.setLevel(log_level.upper())
     settings = load_config(config)
     result = run_build(settings)
+    payload: dict[str, Any]
     if "results" in result:
         payload = {
             "results": [
                 {
-                    "normalized": item["normalized"].model_dump(by_alias=True),
+                    "normalized": _normalized_metadata(item["normalized"]),
                     "storage": item["storage"].model_dump(),
                 }
                 for item in result["results"]
@@ -97,7 +112,7 @@ def build(
         }
     else:
         payload = {
-            "normalized": result["normalized"].model_dump(by_alias=True),
+            "normalized": _normalized_metadata(result["normalized"]),
             "storage": result["storage"].model_dump(),
         }
     _write_metadata(payload, Path("data/metadata/build.json"))
@@ -124,7 +139,7 @@ def run(
         "results": [
             {
                 "download": item["download"].model_dump(),
-                "normalized": item["normalized"].model_dump(by_alias=True),
+                "normalized": _normalized_metadata(item["normalized"]),
                 "storage": item["storage"].model_dump(),
             }
             for item in result["results"]
