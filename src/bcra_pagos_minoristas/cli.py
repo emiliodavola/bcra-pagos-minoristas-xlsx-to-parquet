@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import typer
 
@@ -23,7 +24,26 @@ def _write_metadata(payload: dict, output: Path) -> None:
         output: Destination JSON file path.
     """
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(payload, default=str, indent=2), encoding="utf-8")
+    sanitized: Any = _drop_sheets(payload)
+    output.write_text(json.dumps(sanitized, default=str, indent=2), encoding="utf-8")
+
+
+def _drop_sheets(value: Any) -> Any:
+    """Recursively remove ``sheets`` entries from metadata payloads.
+
+    Args:
+        value: Payload value to sanitize.
+
+    Returns:
+        Sanitized copy without ``sheets`` keys.
+    """
+    if isinstance(value, dict):
+        return {
+            key: _drop_sheets(item) for key, item in value.items() if key != "sheets"
+        }
+    if isinstance(value, list):
+        return [_drop_sheets(item) for item in value]
+    return value
 
 
 @app.command()
