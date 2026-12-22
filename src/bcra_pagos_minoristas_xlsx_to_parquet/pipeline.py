@@ -160,6 +160,15 @@ def run_all(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
 
 
 def _storage_request(config: AppConfig, normalized) -> StorageRequest:
+    """Build a storage request from configuration and normalized data.
+
+    Args:
+        config: Application configuration.
+        normalized: Normalized dataset to persist.
+
+    Returns:
+        Storage request configured for the normalized dataset.
+    """
     from .models import StorageRequest
 
     # `StorageRequest` is imported here at runtime to avoid import cycles.
@@ -175,6 +184,17 @@ def _storage_request(config: AppConfig, normalized) -> StorageRequest:
 
 
 def _latest_xlsx(directory: Path) -> Path:
+    """Return the most recently modified XLSX file in a directory.
+
+    Args:
+        directory: Directory to scan.
+
+    Returns:
+        Path to the newest XLSX file.
+
+    Raises:
+        FileNotFoundError: If the directory contains no XLSX files.
+    """
     candidates = list(directory.glob("*.xlsx"))
     if not candidates:
         raise FileNotFoundError(f"No XLSX files found in {directory}.")
@@ -182,6 +202,17 @@ def _latest_xlsx(directory: Path) -> Path:
 
 
 def _local_inputs(config: AppConfig) -> list[Path]:
+    """Return local XLSX inputs according to the configured source mode.
+
+    Args:
+        config: Application configuration.
+
+    Returns:
+        List of workbook paths to process.
+
+    Raises:
+        FileNotFoundError: If no XLSX files are available locally.
+    """
     if config.source.mode == "all":
         paths = sorted(config.download.output_dir.glob("*.xlsx"))
         if not paths:
@@ -193,6 +224,18 @@ def _local_inputs(config: AppConfig) -> list[Path]:
 
 
 def _select_candidates(config: AppConfig, discovery_result) -> list:
+    """Select discovery candidates for download.
+
+    Args:
+        config: Application configuration.
+        discovery_result: Result from the discovery stage.
+
+    Returns:
+        Candidates in processing order.
+
+    Raises:
+        ValueError: If overwrite storage is combined with ``source.mode="all"``.
+    """
     if config.source.mode == "all":
         if config.storage.mode == "overwrite":
             raise ValueError(
@@ -210,6 +253,22 @@ def _add_ingestion_metadata(
     source_sha256: str | None,
     source_version: str | None,
 ):
+    """Append ingestion metadata columns to every sheet in a dataset.
+
+    Args:
+        dataset: Normalized dataset to enrich.
+        ingested_at: Timestamp of the ingestion run.
+        source_url: Source URL or local path.
+        source_sha256: Source checksum when available.
+        source_version: Source version label when available.
+
+    Returns:
+        Dataset copy with ingestion columns and updated schema and mapping.
+
+    Raises:
+        TypeError: If a sheet has an unsupported dataframe type.
+        ValueError: If an ingestion column already exists in a sheet.
+    """
     ingested_at_value = ingested_at.isoformat()
     new_sheets = {}
     new_schema: dict[str, dict[str, str]] = {}
@@ -250,6 +309,14 @@ def _add_ingestion_metadata(
 
 
 def _ensure_ingestion_columns_absent(dataframe) -> None:
+    """Raise if a sheet already contains an ingestion metadata column.
+
+    Args:
+        dataframe: Dataframe to validate.
+
+    Raises:
+        ValueError: If a reserved ingestion column is present.
+    """
     existing = set(dataframe.columns)
     for name in ["ingested_at", "source_url", "source_sha256", "source_version"]:
         if name in existing:

@@ -93,6 +93,14 @@ def parse_workbook(
 
 
 def _find_header_row(df: pd.DataFrame) -> int:
+    """Return the index of the first non-empty row.
+
+    Args:
+        df: Raw worksheet dataframe.
+
+    Returns:
+        Zero-based header row index, or zero when no row has data.
+    """
     for index, row in df.iterrows():
         non_empty = row.dropna()
         if not non_empty.empty:
@@ -101,6 +109,15 @@ def _find_header_row(df: pd.DataFrame) -> int:
 
 
 def _extract_headers(raw: pd.DataFrame, header_idx: int) -> tuple[list[str], int]:
+    """Extract header labels and the first data row index.
+
+    Args:
+        raw: Raw worksheet dataframe.
+        header_idx: Candidate header row index.
+
+    Returns:
+        Combined headers and the next data row index.
+    """
     header_rows: list[pd.Series] = []
     max_depth = 3
     for offset in range(max_depth):
@@ -121,6 +138,14 @@ def _extract_headers(raw: pd.DataFrame, header_idx: int) -> tuple[list[str], int
 
 
 def _row_is_header(row: pd.Series) -> bool:
+    """Return whether a row looks like a header row.
+
+    Args:
+        row: Candidate header row.
+
+    Returns:
+        True when the row has values and none are data-like.
+    """
     values = [
         value
         for value in row.tolist()
@@ -132,6 +157,14 @@ def _row_is_header(row: pd.Series) -> bool:
 
 
 def _build_combined_headers(rows: list[pd.Series]) -> list[str]:
+    """Combine multiple header rows into single column labels.
+
+    Args:
+        rows: Header rows from top to bottom.
+
+    Returns:
+        Combined column names, using ``column_N`` for empty labels.
+    """
     if not rows:
         return []
     filled_rows: list[list[str | None]] = []
@@ -163,6 +196,14 @@ def _build_combined_headers(rows: list[pd.Series]) -> list[str]:
 
 
 def _ensure_unique_headers(headers: list[str]) -> list[str]:
+    """Append numeric suffixes to duplicate header names.
+
+    Args:
+        headers: Header labels in column order.
+
+    Returns:
+        Unique header labels.
+    """
     seen: dict[str, int] = {}
     unique: list[str] = []
     for header in headers:
@@ -176,6 +217,14 @@ def _ensure_unique_headers(headers: list[str]) -> list[str]:
 
 
 def _normalize_header_cell(value: object) -> str | None:
+    """Convert a header cell to trimmed text or ``None`` when blank.
+
+    Args:
+        value: Raw header cell value.
+
+    Returns:
+        Trimmed header text, or ``None`` for empty cells.
+    """
     if value is None or (isinstance(value, float) and pd.isna(value)):
         return None
     text = str(value).strip()
@@ -183,12 +232,28 @@ def _normalize_header_cell(value: object) -> str | None:
 
 
 def _blank_string_to_na(value: object) -> object:
+    """Convert whitespace-only strings to ``pd.NA``.
+
+    Args:
+        value: Cell value to inspect.
+
+    Returns:
+        ``pd.NA`` for blank strings, otherwise the original value.
+    """
     if isinstance(value, str) and not value.strip():
         return pd.NA
     return value
 
 
 def _drop_trailing_sparse_rows(df: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+    """Remove trailing sparse rows from a worksheet.
+
+    Args:
+        df: Worksheet dataframe.
+
+    Returns:
+        Trimmed dataframe and the number of dropped rows.
+    """
     if df.empty:
         return df, 0
     trimmed = df.copy()
@@ -200,6 +265,17 @@ def _drop_trailing_sparse_rows(df: pd.DataFrame) -> tuple[pd.DataFrame, int]:
 
 
 def _to_polars(data: pd.DataFrame) -> pl.DataFrame:
+    """Convert a pandas dataframe to Polars, coercing object columns on failure.
+
+    Args:
+        data: Source pandas dataframe.
+
+    Returns:
+        Equivalent Polars dataframe.
+
+    Raises:
+        ValueError: If conversion still fails after column coercion.
+    """
     try:
         return pl.from_pandas(data, include_index=False)
     except (pa.ArrowTypeError, TypeError, ValueError):
@@ -213,6 +289,14 @@ def _to_polars(data: pd.DataFrame) -> pl.DataFrame:
 
 
 def _coerce_object_columns(data: pd.DataFrame) -> pd.DataFrame:
+    """Coerce every object-typed column to a more specific dtype.
+
+    Args:
+        data: Source pandas dataframe.
+
+    Returns:
+        Dataframe with object columns coerced where possible.
+    """
     coerced = data.copy()
     for idx, _ in enumerate(coerced.columns):
         series = coerced.iloc[:, idx]
@@ -223,6 +307,14 @@ def _coerce_object_columns(data: pd.DataFrame) -> pd.DataFrame:
 
 
 def _coerce_object_series(series: pd.Series) -> pd.Series:
+    """Coerce a single object series to the best matching dtype.
+
+    Args:
+        series: Series to coerce.
+
+    Returns:
+        Coerced series.
+    """
     non_null = series.dropna()
     if non_null.empty:
         return series
@@ -236,6 +328,14 @@ def _coerce_object_series(series: pd.Series) -> pd.Series:
 
 
 def _stringify_value(value: object) -> str | None:
+    """Convert a cell value to text, mapping missing values to ``None``.
+
+    Args:
+        value: Value to stringify.
+
+    Returns:
+        String representation, or ``None`` for missing values.
+    """
     if value is None:
         return None
     try:
@@ -250,11 +350,27 @@ def _stringify_value(value: object) -> str | None:
 
 
 def _row_is_sparse_noise(row: pd.Series) -> bool:
+    """Return whether a row has at most one non-blank value.
+
+    Args:
+        row: Row values to inspect.
+
+    Returns:
+        True when the row is sparse enough to treat as noise.
+    """
     non_empty = [value for value in row.tolist() if not is_blank(value)]
     return len(non_empty) <= 1
 
 
 def _is_data_like_value(value: Any) -> bool:
+    """Return whether a value looks like table data rather than a label.
+
+    Args:
+        value: Cell value to classify.
+
+    Returns:
+        True for dates and numbers, excluding booleans.
+    """
     if isinstance(value, (datetime, date, pd.Timestamp)):
         return True
     if isinstance(value, bool):

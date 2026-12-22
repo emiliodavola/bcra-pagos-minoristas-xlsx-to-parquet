@@ -57,6 +57,16 @@ def timed(func):
 
     @wraps(func)
     def wrapper(*args, _timer=None, **kwargs):
+        """Run the wrapped function and attach elapsed time to dict results.
+
+        Args:
+            *args: Positional arguments for the wrapped function.
+            _timer: Optional pre-recorded start timestamp.
+            **kwargs: Keyword arguments for the wrapped function.
+
+        Returns:
+            The wrapped result, with ``duration_ms`` added when it is a dict.
+        """
         if _timer is None:
             _timer = time.perf_counter()
         result = func(*args, **kwargs)

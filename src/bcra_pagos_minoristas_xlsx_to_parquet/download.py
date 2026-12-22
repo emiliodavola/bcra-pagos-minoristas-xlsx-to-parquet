@@ -129,6 +129,14 @@ def download_file(
 
 
 def _sha256_file(path: Path) -> str:
+    """Compute the SHA-256 digest of a file.
+
+    Args:
+        path: File to hash.
+
+    Returns:
+        Hexadecimal SHA-256 digest.
+    """
     sha256 = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
@@ -137,6 +145,14 @@ def _sha256_file(path: Path) -> str:
 
 
 def _parse_last_modified(value: str | None) -> datetime | None:
+    """Parse an HTTP Last-Modified header value.
+
+    Args:
+        value: Raw header value, or ``None`` when absent.
+
+    Returns:
+        Parsed datetime, or ``None`` when missing or invalid.
+    """
     if not value:
         return None
     try:

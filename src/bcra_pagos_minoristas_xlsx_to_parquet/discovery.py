@@ -18,11 +18,20 @@ _LOGGER = get_logger(__name__)
 
 
 class _LinkCollector(HTMLParser):
+    """Collect anchor ``href`` values from an HTML document."""
+
     def __init__(self) -> None:
+        """Initialize an empty list of collected links."""
         super().__init__()
         self.links: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Record the target of anchor start tags.
+
+        Args:
+            tag: HTML tag name.
+            attrs: Tag attributes as key/value pairs.
+        """
         if tag.lower() != "a":
             return
         for key, value in attrs:
@@ -118,6 +127,16 @@ def _build_candidates(
     links: Iterable[str],
     match_rules: Iterable[str],
 ) -> list[DiscoveredFile]:
+    """Build discovered file candidates from HTML links.
+
+    Args:
+        source_url: Base URL used to resolve relative links.
+        links: Raw ``href`` values collected from the page.
+        match_rules: Regex rules used to match candidate URLs or filenames.
+
+    Returns:
+        Matching candidate files in link order.
+    """
     patterns = [re.compile(rule, re.IGNORECASE) for rule in match_rules]
     candidates: list[DiscoveredFile] = []
     for link in links:
@@ -140,6 +159,15 @@ def _build_candidates(
 
 
 def _publication_links(source_url: str, links: Iterable[str]) -> list[str]:
+    """Return unique publication page links found in the HTML.
+
+    Args:
+        source_url: Base URL used to resolve relative links.
+        links: Raw ``href`` values collected from the page.
+
+    Returns:
+        Sorted publication page URLs.
+    """
     publications: list[str] = []
     for link in links:
         resolved = urljoin(source_url, link)
@@ -220,6 +248,14 @@ def _discover_via_api(
 
 
 def _dedupe_candidates(candidates: list[DiscoveredFile]) -> list[DiscoveredFile]:
+    """Remove duplicate candidates while keeping the first occurrence per URL.
+
+    Args:
+        candidates: Candidate files in discovery order.
+
+    Returns:
+        Candidates with unique URLs.
+    """
     unique: dict[str, DiscoveredFile] = {}
     for candidate in candidates:
         unique.setdefault(candidate.url, candidate)
@@ -227,6 +263,14 @@ def _dedupe_candidates(candidates: list[DiscoveredFile]) -> list[DiscoveredFile]
 
 
 def _extract_version(filename: str) -> str | None:
+    """Extract a sortable version string from a filename.
+
+    Args:
+        filename: Candidate filename to inspect.
+
+    Returns:
+        A dotted version string, or ``None`` when no version is found.
+    """
     date_match = re.search(r"(\d{4})[._-]?(\d{2})(?:[._-]?(\d{2}))?", filename)
     if date_match:
         year, month, day = date_match.group(1), date_match.group(2), date_match.group(3)
@@ -246,6 +290,14 @@ def _extract_version(filename: str) -> str | None:
 
 
 def _spanish_month_version(filename: str) -> str | None:
+    """Extract a ``year.month`` version from Spanish month names in a filename.
+
+    Args:
+        filename: Candidate filename to inspect.
+
+    Returns:
+        A ``YYYY.MM`` version string, or ``None`` when no month is found.
+    """
     months = {
         "enero": 1,
         "febrero": 2,
@@ -282,6 +334,14 @@ def _spanish_month_version(filename: str) -> str | None:
 
 
 def _version_key(version: str | None) -> tuple[int, ...]:
+    """Convert a version string into a tuple of integers for sorting.
+
+    Args:
+        version: Dotted version string, or ``None``.
+
+    Returns:
+        Tuple of numeric version components.
+    """
     if not version:
         return ()
     parts = re.split(r"[.-]", version)
@@ -293,6 +353,14 @@ def _version_key(version: str | None) -> tuple[int, ...]:
 
 
 def _select_candidate(candidates: list[DiscoveredFile]) -> DiscoveredFile:
+    """Select the highest-ranked discovered candidate.
+
+    Args:
+        candidates: Non-empty list of candidate files.
+
+    Returns:
+        The candidate with the highest version, date and URL.
+    """
     return sort_candidates(candidates, descending=True)[0]
 
 
@@ -322,6 +390,14 @@ def sort_candidates(
 
 
 def _selection_reason(candidate: DiscoveredFile) -> str:
+    """Describe why a candidate was selected.
+
+    Args:
+        candidate: Selected candidate file.
+
+    Returns:
+        ``version``, ``modified_at`` or ``url`` depending on available fields.
+    """
     if candidate.version:
         return "version"
     if candidate.modified_at:

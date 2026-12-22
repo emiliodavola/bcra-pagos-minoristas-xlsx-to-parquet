@@ -48,6 +48,7 @@ def test_discovery_follows_publications() -> None:
     )
 
     def handler(request: httpx.Request) -> httpx.Response:
+        """Serve mock publication HTML pages for the discovery test."""
         url = str(request.url)
         if url == "https://example.com/informe-de-pagos-minoristas":
             return httpx.Response(200, text=index_html)

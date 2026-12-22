@@ -76,6 +76,14 @@ def _write_parquet(
     partition_by: list[str],
     mode: str,
 ) -> None:
+    """Write a dataframe as Parquet, optionally partitioned.
+
+    Args:
+        dataframe: Polars or pandas dataframe to persist.
+        path: Destination dataset directory.
+        partition_by: Column names used for hive partitioning.
+        mode: Storage mode (``append`` or ``overwrite``).
+    """
     table = _to_arrow_table(dataframe)
     if partition_by or mode == "append":
         pq.write_to_dataset(
@@ -95,6 +103,17 @@ def _write_delta(
     partition_by: list[str],
     mode: str,
 ) -> None:
+    """Write a dataframe to a Delta Lake table.
+
+    Args:
+        dataframe: Polars or pandas dataframe to persist.
+        path: Destination Delta table directory.
+        partition_by: Column names used for partitioning.
+        mode: Delta write mode (``append`` or ``overwrite``).
+
+    Raises:
+        ModuleNotFoundError: If the optional ``deltalake`` package is missing.
+    """
     try:
         from deltalake import write_deltalake
     except ModuleNotFoundError as exc:  # pragma: no cover - optional dependency
@@ -110,6 +129,13 @@ def _write_delta(
 
 
 def _write_manifest(request: StorageRequest, sheet: str, path: Path) -> None:
+    """Write a JSON manifest describing a stored sheet.
+
+    Args:
+        request: Storage request with dataset metadata.
+        sheet: Sheet name being stored.
+        path: Directory where the manifest is written.
+    """
     schema = request.dataset.schema_.get(sheet, {})
     manifest = {
         "sheet": sheet,
@@ -129,6 +155,15 @@ def _write_manifest(request: StorageRequest, sheet: str, path: Path) -> None:
 
 
 def _schema_snapshot_name(dataset: NormalizedDataset, sheet: str) -> str:
+    """Return the schema version directory name for a sheet.
+
+    Args:
+        dataset: Normalized dataset containing schema reports.
+        sheet: Sheet name to inspect.
+
+    Returns:
+        Directory name in the form ``schema=<fingerprint>``.
+    """
     report = dataset.schema_report.get(sheet, {})
     fingerprint = report.get("schema_fingerprint")
     if isinstance(fingerprint, str) and fingerprint:
@@ -140,6 +175,17 @@ def _schema_snapshot_name(dataset: NormalizedDataset, sheet: str) -> str:
 
 
 def _to_arrow_table(dataframe: Any) -> pa.Table:
+    """Convert a supported dataframe to a PyArrow table.
+
+    Args:
+        dataframe: Polars or pandas dataframe to convert.
+
+    Returns:
+        Arrow table representation of the dataframe.
+
+    Raises:
+        ValueError: If the dataframe type is unsupported.
+    """
     if isinstance(dataframe, pl.DataFrame):
         return dataframe.to_arrow()
     if isinstance(dataframe, pd.DataFrame):
@@ -148,6 +194,14 @@ def _to_arrow_table(dataframe: Any) -> pa.Table:
 
 
 def _safe_name(value: str) -> str:
+    """Replace characters unsafe for directory names with underscores.
+
+    Args:
+        value: Raw sheet name.
+
+    Returns:
+        Filesystem-safe name.
+    """
     return "".join(
         char if char.isalnum() or char in {"_", "-"} else "_" for char in value
     )

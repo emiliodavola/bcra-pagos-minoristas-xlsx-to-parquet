@@ -56,6 +56,7 @@ class TestRunFetchIntegration:
         """
 
         def handler(request: httpx.Request) -> httpx.Response:
+            """Serve mock XLSX or discovery HTML based on the request URL."""
             url = str(request.url)
             if "test-2024-05.xlsx" in url:
                 return httpx.Response(200, content=xlsx_content)
@@ -164,6 +165,7 @@ class TestFullPipelineIntegration:
         """
 
         def handler(request: httpx.Request) -> httpx.Response:
+            """Serve mock XLSX or discovery HTML based on the request URL."""
             url = str(request.url)
             if "test-2024-05.xlsx" in url:
                 return httpx.Response(200, content=xlsx_content)
@@ -266,6 +268,7 @@ class TestEdgeCasesPipeline:
         wrong_sha = "a" * 64
 
         def handler(request: httpx.Request) -> httpx.Response:
+            """Return a fixed XLSX response for every request."""
             return httpx.Response(200, content=xlsx_content)
 
         transport = httpx.MockTransport(handler)
