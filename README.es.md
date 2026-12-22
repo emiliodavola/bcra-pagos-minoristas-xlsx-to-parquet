@@ -109,6 +109,7 @@ Opciones globales:
 
 - --config PATH: ruta al archivo TOML de configuración.
 - --log-level LEVEL: nivel de logging.
+- -v, --verbose: muestra logs JSON estructurados para diagnóstico (por defecto se muestra un resumen limpio).
 
 Comandos:
 

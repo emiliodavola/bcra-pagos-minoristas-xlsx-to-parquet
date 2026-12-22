@@ -206,6 +206,7 @@ def run_all(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
     return {
         "discovery": discovery,
         "downloads": downloads,
+        "failures": fetch_result.get("failures", []),
         "results": results,
     }
 
