@@ -1,6 +1,7 @@
 """Tests for dataset storage backends."""
 
 import pandas as pd
+import pyarrow.parquet as pq
 
 from bcra_pagos_minoristas.models import (
     NormalizedDataset,
@@ -73,3 +74,31 @@ def test_storage_versions_different_schemas(tmp_path) -> None:
 
     sheet_root = tmp_path / "sheet"
     assert len(list(sheet_root.glob("schema=*"))) == 2
+
+
+def test_storage_manifest_outside_parquet_dataset(tmp_path) -> None:
+    """Write manifest.json outside the dataset directory so readers can open it."""
+    df = pd.DataFrame({"a": [1, 2]})
+    dataset = NormalizedDataset(
+        sheets={"sheet": df},
+        schema_={"sheet": {"a": "int64"}},  # type: ignore[call-arg]
+        column_mapping={"sheet": {"a": "a"}},
+        row_counts={"sheet": 2},
+        dropped_rows={"sheet": 0},
+    )
+    request = StorageRequest(
+        dataset=dataset,
+        output_path=tmp_path,
+        format="parquet",
+        partition_by=[],
+        mode="overwrite",
+    )
+
+    result = store_dataset(request)
+
+    sheet_path = result.paths["sheet"]
+    assert not (sheet_path / "manifest.json").exists()
+    table = pq.read_table(sheet_path)
+    assert table.num_rows == 2
+    manifests = list((tmp_path / "_manifests" / "sheet").glob("schema=*/manifest.json"))
+    assert len(manifests) == 1
