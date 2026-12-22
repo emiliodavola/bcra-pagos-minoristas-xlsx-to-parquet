@@ -1,5 +1,5 @@
 [project]
-name = "bcra-pagos-minoristas-xlsx-to-parquet"
+name = "bcra-pagos-minoristas"
 version = "0.1.0"
 description = "ETL pipeline to discover, download, parse, normalize and store BCRA minor payment data from XLSX to Parquet"
 readme = "README.md"
@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.scripts]
-bcra-pagos-minoristas-xlsx-to-parquet = "bcra_pagos_minoristas_xlsx_to_parquet:main"
+bcra-pagos-minoristas = "bcra_pagos_minoristas:main"
 
 [build-system]
 requires = ["uv_build>=0.11.16,<0.15.0"]

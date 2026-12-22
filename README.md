@@ -1,4 +1,4 @@
-# bcra-pagos-minoristas-xlsx-to-parquet
+# bcra-pagos-minoristas
 
 Python tool to discover, download, parse, normalize and store the XLSX files published by the BCRA (Central Bank of Argentina) as analytics-ready datasets.
 
@@ -40,7 +40,7 @@ Short-lived branches are deleted after integration into `main`.
 
 ## Repository layout
 
-- src/bcra_pagos_minoristas_xlsx_to_parquet: main package.
+- src/bcra_pagos_minoristas: main package.
 - specs: functional and engineering specifications.
 - data/raw: downloaded XLSX files.
 - data/curated: normalized and stored datasets.
@@ -95,10 +95,10 @@ set BCRA__PARSER__ENGINE=pandas
 The CLI exposes four main commands:
 
 ```bash
-bcra-pagos-minoristas-xlsx-to-parquet fetch
-bcra-pagos-minoristas-xlsx-to-parquet parse
-bcra-pagos-minoristas-xlsx-to-parquet build
-bcra-pagos-minoristas-xlsx-to-parquet run
+bcra-pagos-minoristas fetch
+bcra-pagos-minoristas parse
+bcra-pagos-minoristas build
+bcra-pagos-minoristas run
 ```
 
 Global options:

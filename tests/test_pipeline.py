@@ -7,13 +7,13 @@ import httpx
 import pandas as pd
 import pytest
 
-from bcra_pagos_minoristas_xlsx_to_parquet.config import AppConfig
-from bcra_pagos_minoristas_xlsx_to_parquet.download import download_file
-from bcra_pagos_minoristas_xlsx_to_parquet.models import (
+from bcra_pagos_minoristas.config import AppConfig
+from bcra_pagos_minoristas.download import download_file
+from bcra_pagos_minoristas.models import (
     DownloadRequest,
 )
-from bcra_pagos_minoristas_xlsx_to_parquet.parser import parse_workbook
-from bcra_pagos_minoristas_xlsx_to_parquet.pipeline import (
+from bcra_pagos_minoristas.parser import parse_workbook
+from bcra_pagos_minoristas.pipeline import (
     run_build,
     run_fetch,
     run_parse,

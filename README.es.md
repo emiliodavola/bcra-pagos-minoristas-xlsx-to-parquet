@@ -1,4 +1,4 @@
-# bcra-pagos-minoristas-xlsx-to-parquet
+# bcra-pagos-minoristas
 
 Herramienta en Python para descubrir, descargar, parsear, normalizar y almacenar los archivos XLSX publicados por el BCRA como datasets listos para análisis.
 
@@ -40,7 +40,7 @@ Las ramas de corta duración se eliminan después de integrarse en `main`.
 
 ## Estructura del repositorio
 
-- src/bcra_pagos_minoristas_xlsx_to_parquet: paquete principal.
+- src/bcra_pagos_minoristas: paquete principal.
 - specs: especificaciones funcionales y de ingeniería.
 - data/raw: archivos XLSX descargados.
 - data/curated: datasets normalizados y almacenados.
@@ -95,10 +95,10 @@ set BCRA__PARSER__ENGINE=pandas
 La CLI expone cuatro comandos principales:
 
 ```bash
-bcra-pagos-minoristas-xlsx-to-parquet fetch
-bcra-pagos-minoristas-xlsx-to-parquet parse
-bcra-pagos-minoristas-xlsx-to-parquet build
-bcra-pagos-minoristas-xlsx-to-parquet run
+bcra-pagos-minoristas fetch
+bcra-pagos-minoristas parse
+bcra-pagos-minoristas build
+bcra-pagos-minoristas run
 ```
 
 Opciones globales:

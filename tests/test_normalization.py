@@ -5,8 +5,8 @@ from __future__ import annotations
 import pandas as pd
 import polars as pl
 
-from bcra_pagos_minoristas_xlsx_to_parquet.models import ParsedDataset, ParsingMetadata
-from bcra_pagos_minoristas_xlsx_to_parquet.normalization import normalize_dataset
+from bcra_pagos_minoristas.models import ParsedDataset, ParsingMetadata
+from bcra_pagos_minoristas.normalization import normalize_dataset
 
 
 def test_normalization_snake_case_and_uniqueness() -> None:

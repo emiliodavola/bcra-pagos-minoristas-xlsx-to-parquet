@@ -1,8 +1,8 @@
-# bcra-pagos-minoristas-xlsx-to-parquet
+# bcra-pagos-minoristas
 
 ## Vision
 
-`bcra-pagos-minoristas-xlsx-to-parquet` is a Python package for discovering, downloading,
+`bcra-pagos-minoristas` is a Python package for discovering, downloading,
 normalizing and storing datasets published by the BCRA.
 
 The package transforms XLSX files into analytics-oriented datasets
