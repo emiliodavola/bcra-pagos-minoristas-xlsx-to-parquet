@@ -2,9 +2,31 @@ from __future__ import annotations
 
 import pandas as pd
 import polars as pl
+import pytest
 
 from bcra_pagos_minoristas_xlsx_to_parquet.models import ParsedDataset, ParsingMetadata
 from bcra_pagos_minoristas_xlsx_to_parquet.normalization import normalize_dataset
+
+
+@pytest.mark.parametrize("engine", ["pandas", "polars"])
+def test_normalization_deduplicates_colliding_suffixes(engine) -> None:
+    data = {"Cantidad": [1], "Cántidad": [2], "Cantidad_2": [3]}
+    frame = pd.DataFrame(data) if engine == "pandas" else pl.DataFrame(data)
+    metadata = ParsingMetadata(
+        sheet_names=["sheet"],
+        row_counts={"sheet": 1},
+        column_counts={"sheet": 3},
+        inferred_types={"sheet": dict.fromkeys(data, "int64")},
+        header_row_index={"sheet": 0},
+    )
+
+    parsed = ParsedDataset(sheets={"sheet": frame}, metadata=metadata)
+    normalized = normalize_dataset(parsed)
+    result = normalized.sheets["sheet"]
+
+    assert list(result.columns) == ["cantidad", "cantidad_2", "cantidad_2_2"]
+    row = result.iloc[0].tolist() if engine == "pandas" else list(result.row(0))
+    assert row == [1, 2, 3]
 
 
 def test_normalization_snake_case_and_uniqueness() -> None:

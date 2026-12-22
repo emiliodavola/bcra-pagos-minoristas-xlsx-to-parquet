@@ -10,7 +10,7 @@ import pyarrow as pa
 
 from .logging_utils import get_logger, log_event
 from .models import ParsedDataset, ParsingMetadata
-from .utils import is_blank
+from .utils import is_blank, unique_names
 
 _LOGGER = get_logger(__name__)
 
@@ -35,7 +35,7 @@ def parse_workbook(
         header_idx = _find_header_row(raw)
         header_row_index[sheet] = header_idx
         headers, data_start = _extract_headers(raw, header_idx)
-        headers = _ensure_unique_headers(headers)
+        headers = unique_names(headers)
         data = raw.iloc[data_start:].copy()
         data.columns = headers
         for column in data.columns:
@@ -145,19 +145,6 @@ def _build_combined_headers(rows: list[pd.Series]) -> list[str]:
         else:
             headers.append(f"column_{idx}")
     return headers
-
-
-def _ensure_unique_headers(headers: list[str]) -> list[str]:
-    seen: dict[str, int] = {}
-    unique: list[str] = []
-    for header in headers:
-        count = seen.get(header, 0) + 1
-        seen[header] = count
-        if count == 1:
-            unique.append(header)
-        else:
-            unique.append(f"{header}_{count}")
-    return unique
 
 
 def _normalize_header_cell(value: object) -> str | None:

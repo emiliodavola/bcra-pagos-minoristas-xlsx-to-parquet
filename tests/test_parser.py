@@ -1,6 +1,34 @@
 import pandas as pd
+import pytest
 
 from bcra_pagos_minoristas_xlsx_to_parquet.parser import parse_workbook
+
+
+@pytest.mark.parametrize("engine", ["pandas", "polars"])
+@pytest.mark.parametrize(
+    ("headers", "expected"),
+    [
+        (
+            ["Cantidad", "Cantidad", "Cantidad_2"],
+            ["Cantidad", "Cantidad_2", "Cantidad_2_2"],
+        ),
+        (
+            ["Cantidad", "Cantidad_2", "Cantidad"],
+            ["Cantidad", "Cantidad_2", "Cantidad_3"],
+        ),
+    ],
+)
+def test_parser_deduplicates_colliding_suffixes(
+    tmp_path, engine, headers, expected
+) -> None:
+    path = tmp_path / "colliding_headers.xlsx"
+    pd.DataFrame([headers, [1, 2, 3]]).to_excel(path, header=False, index=False)
+
+    frame = parse_workbook(path, engine=engine).sheets["Sheet1"]
+
+    assert list(frame.columns) == expected
+    row = frame.iloc[0].tolist() if engine == "pandas" else list(frame.row(0))
+    assert row == [1, 2, 3]
 
 
 def test_parser_detects_header_row(tmp_path) -> None:

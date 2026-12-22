@@ -6,6 +6,25 @@ import math
 from typing import Any
 
 
+def unique_names(names: list[str]) -> list[str]:
+    """Make names unique in input order without reusing an allocated suffix."""
+    used: set[str] = set()
+    next_suffix: dict[str, int] = {}
+    result: list[str] = []
+    for name in names:
+        candidate = name
+        if candidate in used:
+            suffix = next_suffix.get(name, 2)
+            candidate = f"{name}_{suffix}"
+            while candidate in used:
+                suffix += 1
+                candidate = f"{name}_{suffix}"
+            next_suffix[name] = suffix + 1
+        used.add(candidate)
+        result.append(candidate)
+    return result
+
+
 def is_blank(value: Any) -> bool:
     """Return ``True`` if *value* should be treated as blank/missing.
 

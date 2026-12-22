@@ -11,7 +11,7 @@ import polars as pl
 
 from .logging_utils import get_logger, log_event
 from .models import NormalizedDataset, ParsedDataset
-from .utils import is_blank
+from .utils import is_blank, unique_names
 
 _LOGGER = get_logger(__name__)
 _DATE_SOURCE_COLUMN = "fecha"
@@ -127,7 +127,7 @@ def _build_column_mapping(
         resolved.append(canonical)
         if canonical != normalized_name:
             aliases_used.append({"source": str(original_name), "canonical": canonical})
-    unique = _ensure_unique(resolved)
+    unique = unique_names(resolved)
     mapping: dict[str, str] = {}
     counts: dict[str, int] = {}
     for original, new_name in zip(columns, unique):
@@ -166,19 +166,6 @@ def _snake_case(name: str) -> str:
     value = re.sub(r"[^A-Za-z0-9]+", "_", ascii_text.strip().lower())
     value = re.sub(r"_+", "_", value).strip("_")
     return value or "column"
-
-
-def _ensure_unique(values: list[str]) -> list[str]:
-    seen: dict[str, int] = {}
-    result: list[str] = []
-    for value in values:
-        count = seen.get(value, 0) + 1
-        seen[value] = count
-        if count == 1:
-            result.append(value)
-        else:
-            result.append(f"{value}_{count}")
-    return result
 
 
 def _normalize_fecha_pandas(
