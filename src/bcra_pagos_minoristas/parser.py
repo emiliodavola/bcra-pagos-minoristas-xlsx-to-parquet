@@ -12,7 +12,7 @@ import pyarrow as pa
 
 from .logging_utils import get_logger, log_event
 from .models import ParsedDataset, ParsingMetadata
-from .utils import is_blank
+from .utils import is_blank, unique_names
 
 _LOGGER = get_logger(__name__)
 
@@ -204,16 +204,7 @@ def _ensure_unique_headers(headers: list[str]) -> list[str]:
     Returns:
         Unique header labels.
     """
-    seen: dict[str, int] = {}
-    unique: list[str] = []
-    for header in headers:
-        count = seen.get(header, 0) + 1
-        seen[header] = count
-        if count == 1:
-            unique.append(header)
-        else:
-            unique.append(f"{header}_{count}")
-    return unique
+    return unique_names(headers)
 
 
 def _normalize_header_cell(value: object) -> str | None:

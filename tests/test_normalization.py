@@ -28,6 +28,51 @@ def test_normalization_snake_case_and_uniqueness() -> None:
     assert columns[1] == "credito_total_2"
 
 
+def test_normalization_uniqueness_handles_suffix_collisions() -> None:
+    """Avoid duplicate normalized names when a suffix collides with a source name."""
+    df = pd.DataFrame(
+        [[1, 2, 3, 4]], columns=["Cantidad", "Cantidad", "Cantidad_2", "Cantidad"]
+    )
+    metadata = ParsingMetadata(
+        sheet_names=["sheet"],
+        row_counts={"sheet": 1},
+        column_counts={"sheet": 4},
+        inferred_types={"sheet": {"Cantidad": "int64"}},
+        header_row_index={"sheet": 0},
+    )
+    parsed = ParsedDataset(sheets={"sheet": df}, metadata=metadata)
+
+    normalized = normalize_dataset(parsed)
+    columns = list(normalized.sheets["sheet"].columns)
+
+    assert columns == ["cantidad", "cantidad_2", "cantidad_2_2", "cantidad_3"]
+    assert normalized.sheets["sheet"].iloc[0].tolist() == [1, 2, 3, 4]
+
+
+def test_normalization_uniqueness_handles_suffix_collisions_polars() -> None:
+    """Handle suffix collisions for Polars inputs as well."""
+    df = pl.DataFrame(
+        {
+            "Cantidad": [1],
+            "Cantidad_2": [2],
+            "CANTIDAD": [3],
+        }
+    )
+    metadata = ParsingMetadata(
+        sheet_names=["sheet"],
+        row_counts={"sheet": 1},
+        column_counts={"sheet": 3},
+        inferred_types={"sheet": {"Cantidad": "int64"}},
+        header_row_index={"sheet": 0},
+    )
+    parsed = ParsedDataset(sheets={"sheet": df}, metadata=metadata)
+
+    normalized = normalize_dataset(parsed)
+    columns = list(normalized.sheets["sheet"].columns)
+
+    assert columns == ["cantidad", "cantidad_2", "cantidad_3"]
+
+
 def test_normalization_adds_month_start_fecha_and_keeps_original() -> None:
     """Create canonical month-start fecha and keep fecha_original."""
     df = pd.DataFrame(

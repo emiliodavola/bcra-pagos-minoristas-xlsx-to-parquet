@@ -13,7 +13,7 @@ import polars as pl
 
 from .logging_utils import get_logger, log_event
 from .models import NormalizedDataset, ParsedDataset
-from .utils import is_blank
+from .utils import is_blank, unique_names
 
 _LOGGER = get_logger(__name__)
 _DATE_SOURCE_COLUMN = "fecha"
@@ -243,16 +243,7 @@ def _ensure_unique(values: list[str]) -> list[str]:
     Returns:
         Unique column names preserving original order.
     """
-    seen: dict[str, int] = {}
-    result: list[str] = []
-    for value in values:
-        count = seen.get(value, 0) + 1
-        seen[value] = count
-        if count == 1:
-            result.append(value)
-        else:
-            result.append(f"{value}_{count}")
-    return result
+    return unique_names(values)
 
 
 def _normalize_fecha_pandas(
