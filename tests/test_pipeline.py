@@ -4,6 +4,7 @@ import json
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
+from typing import Literal, cast
 
 import httpx
 import pandas as pd
@@ -12,7 +13,12 @@ import pytest
 from typer.testing import CliRunner
 
 from bcra_pagos_minoristas.cli import app
-from bcra_pagos_minoristas.config import AppConfig, DownloadConfig
+from bcra_pagos_minoristas.config import (
+    AppConfig,
+    DownloadConfig,
+    SourceConfig,
+    StorageConfig,
+)
 from bcra_pagos_minoristas.download import download_file
 from bcra_pagos_minoristas.models import (
     DiscoveredFile,
@@ -129,12 +135,12 @@ class TestRunBuildIntegration:
         _make_sample_xlsx(sample_path)
 
         config = AppConfig(
-            download={"output_dir": download_dir},
-            storage={
-                "output_dir": storage_dir,
-                "format": "parquet",
-                "mode": "overwrite",
-            },
+            download=DownloadConfig(output_dir=download_dir),
+            storage=StorageConfig(
+                output_dir=storage_dir,
+                format="parquet",
+                mode="overwrite",
+            ),
         )
         result = run_build(config, input_path=sample_path)
 
@@ -168,12 +174,12 @@ class TestRunBuildIntegration:
         sample_path = download_dir / "sample.xlsx"
         _make_sample_xlsx(sample_path)
         config = AppConfig(
-            download={"output_dir": download_dir},
-            storage={
-                "output_dir": storage_dir,
-                "format": "parquet",
-                "mode": "overwrite",
-            },
+            download=DownloadConfig(output_dir=download_dir),
+            storage=StorageConfig(
+                output_dir=storage_dir,
+                format="parquet",
+                mode="overwrite",
+            ),
         )
         provenance = {
             sample_path: SourceProvenance(
@@ -238,13 +244,13 @@ class TestFullPipelineIntegration:
         storage_dir.mkdir()
 
         config = AppConfig(
-            download={"output_dir": download_dir, "retries": 0},
-            storage={
-                "output_dir": storage_dir,
-                "format": "parquet",
-                "mode": "overwrite",
-            },
-            source={"mode": "latest"},
+            download=DownloadConfig(output_dir=download_dir, retries=0),
+            storage=StorageConfig(
+                output_dir=storage_dir,
+                format="parquet",
+                mode="overwrite",
+            ),
+            source=SourceConfig(mode="latest"),
         )
 
         client = httpx.Client(transport=transport)
@@ -303,9 +309,9 @@ class TestFullPipelineIntegration:
         raw_dir.mkdir()
         curated_dir.mkdir()
         config = AppConfig(
-            source={"mode": "all", "url": "https://example.com"},
-            download={"output_dir": raw_dir, "retries": 0},
-            storage={"output_dir": curated_dir, "mode": "append"},
+            source=SourceConfig(mode="all", url="https://example.com"),
+            download=DownloadConfig(output_dir=raw_dir, retries=0),
+            storage=StorageConfig(output_dir=curated_dir, mode="append"),
         )
         with httpx.Client(transport=transport) as client:
             result = run_all(config, client=client)
@@ -357,8 +363,11 @@ class TestEdgeCasesPipeline:
         _make_sample_xlsx(sample_path)
 
         # The parser validates the engine at runtime
+        invalid_engine: Literal["polars", "pandas"] = cast(
+            Literal["polars", "pandas"], "invalid-engine"
+        )
         with pytest.raises(ValueError, match="Unsupported parser engine"):
-            parse_workbook(sample_path, engine="invalid-engine")
+            parse_workbook(sample_path, engine=invalid_engine)
 
     def test_run_parse_empty_workbook(self, tmp_path) -> None:
         """Verify parse handles empty workbook gracefully."""
@@ -455,12 +464,12 @@ class TestEdgeCasesPipeline:
         pd.DataFrame({"A": [], "B": []}).to_excel(path, header=False, index=False)
 
         config = AppConfig(
-            download={"output_dir": download_dir},
-            storage={
-                "output_dir": storage_dir,
-                "format": "parquet",
-                "mode": "overwrite",
-            },
+            download=DownloadConfig(output_dir=download_dir),
+            storage=StorageConfig(
+                output_dir=storage_dir,
+                format="parquet",
+                mode="overwrite",
+            ),
         )
         result = run_build(config, input_path=path)
 
@@ -548,8 +557,8 @@ class TestEdgeCasesPipeline:
 
         transport = httpx.MockTransport(handler)
         config = AppConfig(
-            download={"output_dir": tmp_path, "retries": 0},
-            source={"mode": "latest"},
+            download=DownloadConfig(output_dir=tmp_path, retries=0),
+            source=SourceConfig(mode="latest"),
         )
         with httpx.Client(transport=transport) as client:
             result = run_fetch(config, client=client)

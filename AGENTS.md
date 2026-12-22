@@ -27,7 +27,7 @@ uv run mypy src/ tests/
 ```
 
 CI runs tests on Python 3.12 and runs `ruff check`, `ruff format --check` and `mypy`
-(currently non-blocking). Ruff covers linting, import sorting (`I`) and formatting.
+as required checks. Ruff covers linting, import sorting (`I`) and formatting.
 
 The functional contracts for each stage live in `specs/` (`001-discovery.md` through
 `009-ingestion-tables.md`), including CLI behavior (`006-cli.md`), configuration (`007-config.md`)
