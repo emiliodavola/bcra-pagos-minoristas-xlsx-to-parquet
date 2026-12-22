@@ -1,5 +1,9 @@
 # bcra-pagos-minoristas
 
+[![CI](https://github.com/emiliodavola/bcra-pagos-minoristas/actions/workflows/test.yml/badge.svg)](https://github.com/emiliodavola/bcra-pagos-minoristas/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python >=3.12](https://img.shields.io/badge/python-3.12%2B-3776AB)](pyproject.toml)
+
 Herramienta en Python para descubrir, descargar, parsear, normalizar y almacenar los archivos XLSX publicados por el BCRA como datasets listos para análisis.
 
 > Read this document in English: [README.md](README.md)
