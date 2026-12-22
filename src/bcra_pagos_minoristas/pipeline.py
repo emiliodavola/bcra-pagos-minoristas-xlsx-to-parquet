@@ -20,7 +20,6 @@ from .models import (
     DownloadRequest,
     DownloadResult,
     ParsedDataset,
-    SourceProvenance,
 )
 from .normalization import normalize_dataset
 from .parser import parse_workbook
@@ -29,7 +28,7 @@ from .storage import store_dataset
 _LOGGER = get_logger(__name__)
 
 if TYPE_CHECKING:
-    from .models import StorageRequest
+    from .models import SourceProvenance, StorageRequest
 
 
 def run_fetch(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
@@ -148,6 +147,8 @@ def _resolve_provenance(
     Returns:
         Supplied provenance metadata or a default based on the local path.
     """
+    from .models import SourceProvenance
+
     if provenance is not None:
         entry = provenance.get(path)
         if entry is None:
