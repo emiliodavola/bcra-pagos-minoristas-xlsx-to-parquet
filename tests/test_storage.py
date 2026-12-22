@@ -5,6 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
+import pytest
 
 from bcra_pagos_minoristas.models import (
     NormalizedDataset,
@@ -344,3 +345,145 @@ def test_storage_append_empty_dataset_preserves_existing_rows(tmp_path) -> None:
         )
 
     assert _read_rows(result.paths["sheet"]) == 1
+
+
+def test_storage_append_promotes_int_to_float_schema(tmp_path) -> None:
+    """Promote int64 to double when appending a differently typed dataset."""
+    schema_report = {"sheet": {"schema_fingerprint": "shared-columns"}}
+    first = NormalizedDataset(
+        sheets={
+            "sheet": pd.DataFrame(
+                {"a": [1, 2], "source_url": ["https://example.com/a.xlsx"] * 2}
+            )
+        },
+        schema_={"sheet": {"a": "int64", "source_url": "str"}},  # type: ignore[call-arg]
+        column_mapping={"sheet": {"a": "a", "source_url": "source_url"}},
+        row_counts={"sheet": 2},
+        dropped_rows={"sheet": 0},
+        schema_report=schema_report,
+    )
+    second = NormalizedDataset(
+        sheets={
+            "sheet": pd.DataFrame(
+                {"a": [2.5], "source_url": ["https://example.com/b.xlsx"]}
+            )
+        },
+        schema_={"sheet": {"a": "double", "source_url": "str"}},  # type: ignore[call-arg]
+        column_mapping={"sheet": {"a": "a", "source_url": "source_url"}},
+        row_counts={"sheet": 1},
+        dropped_rows={"sheet": 0},
+        schema_report=schema_report,
+    )
+
+    for dataset in (first, second):
+        result = store_dataset(
+            StorageRequest(
+                dataset=dataset,
+                output_path=tmp_path,
+                format="parquet",
+                partition_by=[],
+                mode="append",
+            )
+        )
+
+    table = pq.read_table(result.paths["sheet"])
+    assert table.schema.field("a").type == pa.float64()
+    assert sorted(table.column("a").to_pylist()) == [1.0, 2.0, 2.5]
+    assert _read_rows(result.paths["sheet"]) == 3
+
+
+def test_storage_append_promotes_schema_while_replacing_same_source(
+    tmp_path,
+) -> None:
+    """Replace rows for the same source even when the schema is promoted."""
+    schema_report = {"sheet": {"schema_fingerprint": "shared-columns"}}
+    first = NormalizedDataset(
+        sheets={
+            "sheet": pd.DataFrame(
+                {"a": [1, 2], "source_url": ["https://example.com/a.xlsx"] * 2}
+            )
+        },
+        schema_={"sheet": {"a": "int64", "source_url": "str"}},  # type: ignore[call-arg]
+        column_mapping={"sheet": {"a": "a", "source_url": "source_url"}},
+        row_counts={"sheet": 2},
+        dropped_rows={"sheet": 0},
+        schema_report=schema_report,
+    )
+    updated = NormalizedDataset(
+        sheets={
+            "sheet": pd.DataFrame(
+                {"a": [2.5], "source_url": ["https://example.com/a.xlsx"]}
+            )
+        },
+        schema_={"sheet": {"a": "double", "source_url": "str"}},  # type: ignore[call-arg]
+        column_mapping={"sheet": {"a": "a", "source_url": "source_url"}},
+        row_counts={"sheet": 1},
+        dropped_rows={"sheet": 0},
+        schema_report=schema_report,
+    )
+
+    for dataset in (first, updated):
+        result = store_dataset(
+            StorageRequest(
+                dataset=dataset,
+                output_path=tmp_path,
+                format="parquet",
+                partition_by=[],
+                mode="append",
+            )
+        )
+
+    table = pq.read_table(result.paths["sheet"])
+    assert table.schema.field("a").type == pa.float64()
+    assert table.column("a").to_pylist() == [2.5]
+    assert _read_rows(result.paths["sheet"]) == 1
+
+
+def test_storage_append_rejects_incompatible_schema_change(tmp_path) -> None:
+    """Raise a clear error when incoming and existing schemas are incompatible."""
+    schema_report = {"sheet": {"schema_fingerprint": "shared-columns"}}
+    first = NormalizedDataset(
+        sheets={
+            "sheet": pd.DataFrame(
+                {"a": ["text"], "source_url": ["https://example.com/a.xlsx"]}
+            )
+        },
+        schema_={"sheet": {"a": "str", "source_url": "str"}},  # type: ignore[call-arg]
+        column_mapping={"sheet": {"a": "a", "source_url": "source_url"}},
+        row_counts={"sheet": 1},
+        dropped_rows={"sheet": 0},
+        schema_report=schema_report,
+    )
+    second = NormalizedDataset(
+        sheets={
+            "sheet": pd.DataFrame(
+                {"a": [1], "source_url": ["https://example.com/b.xlsx"]}
+            )
+        },
+        schema_={"sheet": {"a": "int64", "source_url": "str"}},  # type: ignore[call-arg]
+        column_mapping={"sheet": {"a": "a", "source_url": "source_url"}},
+        row_counts={"sheet": 1},
+        dropped_rows={"sheet": 0},
+        schema_report=schema_report,
+    )
+    for dataset in (first,):
+        store_dataset(
+            StorageRequest(
+                dataset=dataset,
+                output_path=tmp_path,
+                format="parquet",
+                partition_by=[],
+                mode="append",
+            )
+        )
+
+    with pytest.raises(ValueError, match="Incompatible schemas"):
+        store_dataset(
+            StorageRequest(
+                dataset=second,
+                output_path=tmp_path,
+                format="parquet",
+                partition_by=[],
+                mode="append",
+            )
+        )
