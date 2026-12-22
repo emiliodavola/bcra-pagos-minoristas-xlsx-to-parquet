@@ -8,7 +8,7 @@ from pathlib import Path
 import typer
 
 from .config import load_config
-from .logging_utils import get_logger, log_event
+from .logging_utils import configure_logging, get_logger, log_event
 from .pipeline import run_all, run_build, run_fetch, run_parse
 
 app = typer.Typer(add_completion=False)
@@ -37,7 +37,7 @@ def fetch(
         config: Path to the TOML configuration file.
         log_level: Logging verbosity level.
     """
-    _LOGGER.setLevel(log_level.upper())
+    configure_logging(log_level)
     settings = load_config(config)
     result = run_fetch(settings)
     _write_metadata(
@@ -61,7 +61,7 @@ def parse(
         config: Path to the TOML configuration file.
         log_level: Logging verbosity level.
     """
-    _LOGGER.setLevel(log_level.upper())
+    configure_logging(log_level)
     settings = load_config(config)
     parsed = run_parse(settings)
     _write_metadata(
@@ -82,7 +82,7 @@ def build(
         config: Path to the TOML configuration file.
         log_level: Logging verbosity level.
     """
-    _LOGGER.setLevel(log_level.upper())
+    configure_logging(log_level)
     settings = load_config(config)
     result = run_build(settings)
     if "results" in result:
@@ -115,7 +115,7 @@ def run(
         config: Path to the TOML configuration file.
         log_level: Logging verbosity level.
     """
-    _LOGGER.setLevel(log_level.upper())
+    configure_logging(log_level)
     settings = load_config(config)
     result = run_all(settings)
     payload = {
