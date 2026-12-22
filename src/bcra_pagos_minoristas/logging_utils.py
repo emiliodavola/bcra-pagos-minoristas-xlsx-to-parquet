@@ -23,6 +23,26 @@ def get_logger(name: str) -> logging.Logger:
     return logging.getLogger(name)
 
 
+def configure_logging(level: str) -> int:
+    """Configure the package logger level for every pipeline module.
+
+    Args:
+        level: Logging level name such as ``DEBUG``, ``INFO`` or ``WARNING``.
+
+    Returns:
+        The numeric logging level applied to the package logger.
+
+    Raises:
+        ValueError: If the supplied level name is not recognized.
+    """
+    levels: dict[str, int] = logging.getLevelNamesMapping()
+    numeric: int | None = levels.get(level.strip().upper())
+    if numeric is None:
+        raise ValueError(f"Unknown log level: {level}")
+    logging.getLogger("bcra_pagos_minoristas").setLevel(numeric)
+    return numeric
+
+
 def log_event(logger: logging.Logger, event: str, **fields: Any) -> None:
     """Emit a structured *event* with the given keyword fields.
 

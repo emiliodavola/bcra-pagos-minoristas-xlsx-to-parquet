@@ -39,8 +39,8 @@ def run_fetch(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
         client: Optional HTTP client to reuse.
 
     Returns:
-        A dictionary with the discovery result, successful downloads and
-        candidate/download pairs.
+        A dictionary with the discovery result, successful downloads,
+        candidate/download pairs, requested count and failure details.
     """
     discovery_request = DiscoveryRequest(
         source_url=config.source.url,
@@ -50,6 +50,7 @@ def run_fetch(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
     candidates = _select_candidates(config, discovery_result)
     downloads: list[DownloadResult] = []
     download_pairs: list[tuple[DiscoveredFile, DownloadResult]] = []
+    failures: list[dict[str, str]] = []
     for candidate in candidates:
         download_request = DownloadRequest(
             url=candidate.url,
@@ -65,17 +66,19 @@ def run_fetch(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
             downloads.append(download_result)
             download_pairs.append((candidate, download_result))
         except (httpx.HTTPError, OSError, ValueError, RuntimeError) as exc:
-            log_event(
-                _LOGGER,
-                "download.failed",
-                url=candidate.url,
-                filename=candidate.filename,
-                error=str(exc),
-            )
+            failure = {
+                "url": candidate.url,
+                "filename": candidate.filename,
+                "error": str(exc),
+            }
+            failures.append(failure)
+            log_event(_LOGGER, "download.failed", **failure)
     return {
         "discovery": discovery_result,
         "downloads": downloads,
         "download_pairs": download_pairs,
+        "failures": failures,
+        "requested": len(candidates),
     }
 
 
