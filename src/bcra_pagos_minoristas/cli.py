@@ -10,7 +10,6 @@ import typer
 
 from .config import load_config
 from .logging_utils import configure_logging, get_logger, log_event
-from .models import NormalizedDataset
 from .pipeline import run_all, run_build, run_fetch, run_parse
 
 app = typer.Typer(add_completion=False)
@@ -25,19 +24,26 @@ def _write_metadata(payload: dict, output: Path) -> None:
         output: Destination JSON file path.
     """
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(payload, default=str, indent=2), encoding="utf-8")
+    sanitized: Any = _drop_sheets(payload)
+    output.write_text(json.dumps(sanitized, default=str, indent=2), encoding="utf-8")
 
 
-def _normalized_metadata(dataset: NormalizedDataset) -> dict[str, Any]:
-    """Serialize normalized dataset metadata without dataframe contents.
+def _drop_sheets(value: Any) -> Any:
+    """Recursively remove ``sheets`` entries from metadata payloads.
 
     Args:
-        dataset: Normalized dataset to serialize.
+        value: Payload value to sanitize.
 
     Returns:
-        Metadata dictionary that excludes the ``sheets`` field.
+        Sanitized copy without ``sheets`` keys.
     """
-    return dataset.model_dump(by_alias=True, exclude={"sheets"})
+    if isinstance(value, dict):
+        return {
+            key: _drop_sheets(item) for key, item in value.items() if key != "sheets"
+        }
+    if isinstance(value, list):
+        return [_drop_sheets(item) for item in value]
+    return value
 
 
 @app.command()
@@ -108,12 +114,11 @@ def build(
     configure_logging(log_level)
     settings = load_config(config)
     result = run_build(settings)
-    payload: dict[str, Any]
     if "results" in result:
         payload = {
             "results": [
                 {
-                    "normalized": _normalized_metadata(item["normalized"]),
+                    "normalized": item["normalized"].model_dump(by_alias=True),
                     "storage": item["storage"].model_dump(),
                 }
                 for item in result["results"]
@@ -121,7 +126,7 @@ def build(
         }
     else:
         payload = {
-            "normalized": _normalized_metadata(result["normalized"]),
+            "normalized": result["normalized"].model_dump(by_alias=True),
             "storage": result["storage"].model_dump(),
         }
     _write_metadata(payload, Path("data/metadata/build.json"))
@@ -148,7 +153,7 @@ def run(
         "results": [
             {
                 "download": item["download"].model_dump(),
-                "normalized": _normalized_metadata(item["normalized"]),
+                "normalized": item["normalized"].model_dump(by_alias=True),
                 "storage": item["storage"].model_dump(),
             }
             for item in result["results"]
