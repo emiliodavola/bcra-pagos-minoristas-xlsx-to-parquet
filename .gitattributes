@@ -1,0 +1,66 @@
+# Git attributes — end-to-end-fabric-ml
+#
+# Policy:
+#   - Normalize text to LF in the repository, regardless of the OS.
+#   - Windows scripts check out with CRLF so they run natively.
+#   - Binary artifacts are never diffed or normalized.
+#   - Lockfiles are committed but marked generated so diffs stay readable.
+
+* text=auto
+
+# --- Text: LF in the repository ---------------------------------------------
+*.py            text eol=lf
+*.md            text eol=lf
+*.mdx           text eol=lf
+*.toml          text eol=lf
+*.yaml          text eol=lf
+*.yml           text eol=lf
+*.json          text eol=lf
+*.jsonc         text eol=lf
+*.sh            text eol=lf
+*.sql           text eol=lf
+*.ipynb         text eol=lf
+*.csv           text eol=lf
+*.tsv           text eol=lf
+*.txt           text eol=lf
+*.cfg           text eol=lf
+*.ini           text eol=lf
+*.lock          text eol=lf
+justfile        text eol=lf
+Makefile        text eol=lf
+.gitignore      text eol=lf
+.gitattributes  text eol=lf
+.editorconfig   text eol=lf
+AGENTS.md       text eol=lf
+
+# --- Windows scripts: CRLF on checkout --------------------------------------
+*.ps1           text eol=crlf
+*.psm1          text eol=crlf
+*.psd1          text eol=crlf
+*.cmd           text eol=crlf
+*.bat           text eol=crlf
+
+# --- Binary: never touch ----------------------------------------------------
+*.png           binary
+*.jpg           binary
+*.jpeg          binary
+*.gif           binary
+*.ico           binary
+*.pdf           binary
+*.zip           binary
+*.gz            binary
+*.7z            binary
+*.parquet       binary
+*.feather       binary
+*.arrow         binary
+*.pkl           binary
+*.joblib        binary
+*.onnx          binary
+*.h5            binary
+*.hdf5          binary
+*.pt            binary
+*.pth           binary
+
+# --- Generated (committed, but collapsed in diffs) --------------------------
+uv.lock             linguist-generated=true
+*.lock.hcl          linguist-generated=true
