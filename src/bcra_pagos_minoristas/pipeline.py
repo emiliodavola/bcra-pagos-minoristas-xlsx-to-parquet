@@ -15,12 +15,7 @@ from .config import AppConfig
 from .discovery import discover_files, sort_candidates
 from .download import download_file
 from .logging_utils import get_logger, log_event
-from .models import (
-    DiscoveryRequest,
-    DownloadRequest,
-    DownloadResult,
-    ParsedDataset,
-)
+from .models import DiscoveryRequest, DownloadRequest, DownloadResult, ParsedDataset
 from .normalization import normalize_dataset
 from .parser import parse_workbook
 from .storage import store_dataset
