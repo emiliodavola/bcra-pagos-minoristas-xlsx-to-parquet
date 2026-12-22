@@ -15,6 +15,7 @@ from .logging_utils import get_logger, log_event
 from .models import DiscoveredFile, DiscoveryRequest, DiscoveryResult
 
 _LOGGER = get_logger(__name__)
+_MAX_PUBLICATION_PAGES: int = 100
 
 
 class _LinkCollector(HTMLParser):
@@ -70,9 +71,18 @@ def discover_files(
             request.source_url, link_collector.links, request.match_rules
         )
         publication_links = _publication_links(request.source_url, link_collector.links)
-        for publication in publication_links:
-            publication_response = client.get(publication)
-            publication_response.raise_for_status()
+        for publication in publication_links[:_MAX_PUBLICATION_PAGES]:
+            try:
+                publication_response = client.get(publication)
+                publication_response.raise_for_status()
+            except (httpx.HTTPError, httpx.InvalidURL) as exc:
+                log_event(
+                    _LOGGER,
+                    "discovery.publication_failed",
+                    url=publication,
+                    error=str(exc),
+                )
+                continue
             publication_collector = _LinkCollector()
             publication_collector.feed(publication_response.text)
             candidates.extend(
