@@ -1,3 +1,5 @@
+"""Tests for dataset storage backends."""
+
 import pandas as pd
 
 from bcra_pagos_minoristas_xlsx_to_parquet.models import (
@@ -8,6 +10,7 @@ from bcra_pagos_minoristas_xlsx_to_parquet.storage import store_dataset
 
 
 def test_storage_writes_parquet(tmp_path) -> None:
+    """Write a Parquet dataset under a versioned schema directory."""
     df = pd.DataFrame({"a": [1, 2]})
     dataset = NormalizedDataset(
         sheets={"sheet": df},
@@ -33,6 +36,7 @@ def test_storage_writes_parquet(tmp_path) -> None:
 
 
 def test_storage_versions_different_schemas(tmp_path) -> None:
+    """Store different schemas in separate versioned directories."""
     first = NormalizedDataset(
         sheets={"sheet": pd.DataFrame({"a": [1]})},
         schema_={"sheet": {"a": "int64"}},  # type: ignore[call-arg]

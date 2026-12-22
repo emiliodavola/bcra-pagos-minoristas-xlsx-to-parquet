@@ -1,9 +1,12 @@
+"""HTTP download utilities with retries, checksum verification and cache reuse."""
+
 from __future__ import annotations
 
 import hashlib
+import logging
 import tempfile
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlparse
@@ -13,7 +16,7 @@ import httpx
 from .logging_utils import get_logger, log_event
 from .models import DownloadRequest, DownloadResult
 
-_LOGGER = get_logger(__name__)
+_LOGGER: logging.Logger = get_logger(__name__)
 
 
 def download_file(
@@ -23,6 +26,20 @@ def download_file(
     retries: int = 0,
     timeout_seconds: int | None = None,
 ) -> DownloadResult:
+    """Download a file into the configured output directory.
+
+    Args:
+        request: Description of the file to download.
+        client: Optional HTTP client to reuse.
+        retries: Number of retry attempts after a transport failure.
+        timeout_seconds: Per-request timeout in seconds.
+
+    Returns:
+        The download result with size, checksum and timestamps.
+
+    Raises:
+        ValueError: If the URL has no filename or the checksum mismatches.
+    """
     request.output_dir.mkdir(parents=True, exist_ok=True)
     filename = request.filename or Path(urlparse(request.url).path).name
     if not filename:
@@ -39,7 +56,7 @@ def download_file(
                 sha256=existing_hash,
                 etag=None,
                 last_modified=None,
-                downloaded_at=datetime.utcnow(),
+                downloaded_at=datetime.now(UTC),
             )
             log_event(
                 _LOGGER,
@@ -90,7 +107,7 @@ def download_file(
                         sha256=digest,
                         etag=etag,
                         last_modified=last_modified,
-                        downloaded_at=datetime.utcnow(),
+                        downloaded_at=datetime.now(UTC),
                     )
                     log_event(
                         _LOGGER,
@@ -112,6 +129,14 @@ def download_file(
 
 
 def _sha256_file(path: Path) -> str:
+    """Compute the SHA-256 digest of a file.
+
+    Args:
+        path: File to hash.
+
+    Returns:
+        Hexadecimal SHA-256 digest.
+    """
     sha256 = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
@@ -120,6 +145,14 @@ def _sha256_file(path: Path) -> str:
 
 
 def _parse_last_modified(value: str | None) -> datetime | None:
+    """Parse an HTTP Last-Modified header value.
+
+    Args:
+        value: Raw header value, or ``None`` when absent.
+
+    Returns:
+        Parsed datetime, or ``None`` when missing or invalid.
+    """
     if not value:
         return None
     try:

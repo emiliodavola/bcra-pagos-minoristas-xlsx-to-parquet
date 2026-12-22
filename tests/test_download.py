@@ -1,3 +1,5 @@
+"""Tests for HTTP download behavior."""
+
 import httpx
 
 from bcra_pagos_minoristas_xlsx_to_parquet.download import download_file
@@ -5,6 +7,7 @@ from bcra_pagos_minoristas_xlsx_to_parquet.models import DownloadRequest
 
 
 def test_download_cache_hit(tmp_path) -> None:
+    """Return the cached checksum when the file already exists."""
     content = b"fixture-content"
     transport = httpx.MockTransport(
         lambda request: httpx.Response(200, content=content)

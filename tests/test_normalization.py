@@ -1,3 +1,5 @@
+"""Tests for dataset normalization rules."""
+
 from __future__ import annotations
 
 import pandas as pd
@@ -8,6 +10,7 @@ from bcra_pagos_minoristas_xlsx_to_parquet.normalization import normalize_datase
 
 
 def test_normalization_snake_case_and_uniqueness() -> None:
+    """Normalize column names to snake_case and deduplicate them."""
     df = pd.DataFrame([[1, 2]], columns=["Crédito Total", "Crédito Total"])
     metadata = ParsingMetadata(
         sheet_names=["sheet"],
@@ -26,6 +29,7 @@ def test_normalization_snake_case_and_uniqueness() -> None:
 
 
 def test_normalization_adds_month_start_fecha_and_keeps_original() -> None:
+    """Create canonical month-start fecha and keep fecha_original."""
     df = pd.DataFrame(
         {
             "Fecha": [
@@ -58,6 +62,7 @@ def test_normalization_adds_month_start_fecha_and_keeps_original() -> None:
 
 
 def test_normalization_applies_aliases() -> None:
+    """Map configured aliases to their canonical column names."""
     df = pl.DataFrame({"Fecha Movimiento": [pd.Timestamp("2024-01-01")]})
     metadata = ParsingMetadata(
         sheet_names=["sheet"],
@@ -79,6 +84,7 @@ def test_normalization_applies_aliases() -> None:
 
 
 def test_normalization_drops_trailing_blank_rows_without_fecha() -> None:
+    """Drop trailing blank rows when no date column exists."""
     df = pl.DataFrame(
         {
             "concepto": ["pago", None],

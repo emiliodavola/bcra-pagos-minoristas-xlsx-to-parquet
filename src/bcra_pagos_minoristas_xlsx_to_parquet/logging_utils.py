@@ -10,6 +10,14 @@ from typing import Any
 
 
 def get_logger(name: str) -> logging.Logger:
+    """Return a configured logger for *name*.
+
+    Args:
+        name: Logger name, usually ``__name__``.
+
+    Returns:
+        A logger configured with the module's structured logging format.
+    """
     if not logging.getLogger().handlers:
         logging.basicConfig(level=logging.INFO, format="%(message)s")
     return logging.getLogger(name)
@@ -31,7 +39,7 @@ def log_event(logger: logging.Logger, event: str, **fields: Any) -> None:
 
 
 def timed(func):
-    """Decorator that measures *func* execution time in milliseconds.
+    """Measure *func* execution time in milliseconds.
 
     The wrapped function is expected to accept (and optionally return) a
     ``duration_ms`` key when the result is a ``dict`` -- the decorator
@@ -49,6 +57,16 @@ def timed(func):
 
     @wraps(func)
     def wrapper(*args, _timer=None, **kwargs):
+        """Run the wrapped function and attach elapsed time to dict results.
+
+        Args:
+            *args: Positional arguments for the wrapped function.
+            _timer: Optional pre-recorded start timestamp.
+            **kwargs: Keyword arguments for the wrapped function.
+
+        Returns:
+            The wrapped result, with ``duration_ms`` added when it is a dict.
+        """
         if _timer is None:
             _timer = time.perf_counter()
         result = func(*args, **kwargs)

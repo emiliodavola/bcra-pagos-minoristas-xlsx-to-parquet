@@ -1,6 +1,8 @@
+"""Pipeline orchestration for the BCRA payments ETL stages."""
+
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
@@ -24,6 +26,15 @@ if TYPE_CHECKING:
 
 
 def run_fetch(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
+    """Discover and download files according to the configuration.
+
+    Args:
+        config: Application configuration.
+        client: Optional HTTP client to reuse.
+
+    Returns:
+        A dictionary with the discovery result and successful downloads.
+    """
     discovery_request = DiscoveryRequest(
         source_url=config.source.url,
         match_rules=config.source.match_rules,
@@ -44,7 +55,7 @@ def run_fetch(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
                 timeout_seconds=config.download.timeout_seconds,
             )
             downloads.append(download_result)
-        except Exception as exc:
+        except (httpx.HTTPError, OSError, ValueError, RuntimeError) as exc:
             log_event(
                 _LOGGER,
                 "download.failed",
@@ -56,6 +67,15 @@ def run_fetch(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
 
 
 def run_parse(config: AppConfig, *, input_path: Path | None = None) -> ParsedDataset:
+    """Parse a downloaded workbook into a structured dataset.
+
+    Args:
+        config: Application configuration.
+        input_path: Optional explicit workbook path.
+
+    Returns:
+        The parsed dataset.
+    """
     path = input_path or _latest_xlsx(config.download.output_dir)
     parsed = parse_workbook(
         path, engine=cast(Literal["polars", "pandas"], config.parser.engine)
@@ -65,6 +85,15 @@ def run_parse(config: AppConfig, *, input_path: Path | None = None) -> ParsedDat
 
 
 def run_build(config: AppConfig, *, input_path: Path | None = None) -> dict:
+    """Parse, normalize and store downloaded workbooks.
+
+    Args:
+        config: Application configuration.
+        input_path: Optional explicit workbook path.
+
+    Returns:
+        Normalization and storage results for the processed files.
+    """
     paths = [input_path] if input_path else _local_inputs(config)
     results: list[dict] = []
     for path in paths:
@@ -72,7 +101,7 @@ def run_build(config: AppConfig, *, input_path: Path | None = None) -> dict:
         normalized = normalize_dataset(parsed, aliases=config.normalization.aliases)
         normalized = _add_ingestion_metadata(
             normalized,
-            ingested_at=datetime.now(timezone.utc),
+            ingested_at=datetime.now(UTC),
             source_url=str(path),
             source_sha256=None,
             source_version=None,
@@ -85,6 +114,18 @@ def run_build(config: AppConfig, *, input_path: Path | None = None) -> dict:
 
 
 def run_all(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
+    """Run discovery, download, parsing, normalization and storage end to end.
+
+    Args:
+        config: Application configuration.
+        client: Optional HTTP client to reuse.
+
+    Returns:
+        A dictionary with discovery, downloads and per-file results.
+
+    Raises:
+        ValueError: If no files were downloaded successfully.
+    """
     fetch_result = run_fetch(config, client=client)
     discovery = fetch_result["discovery"]
     candidates = _select_candidates(config, discovery)
@@ -93,17 +134,12 @@ def run_all(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
         raise ValueError("No files downloaded successfully.")
 
     results: list[dict] = []
-    download_idx = 0
-    for candidate in candidates:
-        if download_idx >= len(downloads):
-            break
-        download_result = downloads[download_idx]
-        download_idx += 1
+    for candidate, download_result in zip(candidates, downloads, strict=False):
         parsed = run_parse(config, input_path=download_result.path)
         normalized = normalize_dataset(parsed, aliases=config.normalization.aliases)
         normalized = _add_ingestion_metadata(
             normalized,
-            ingested_at=datetime.now(timezone.utc),
+            ingested_at=datetime.now(UTC),
             source_url=download_result.url,
             source_sha256=download_result.sha256,
             source_version=candidate.version,
@@ -124,6 +160,15 @@ def run_all(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
 
 
 def _storage_request(config: AppConfig, normalized) -> StorageRequest:
+    """Build a storage request from configuration and normalized data.
+
+    Args:
+        config: Application configuration.
+        normalized: Normalized dataset to persist.
+
+    Returns:
+        Storage request configured for the normalized dataset.
+    """
     from .models import StorageRequest
 
     # `StorageRequest` is imported here at runtime to avoid import cycles.
@@ -139,6 +184,17 @@ def _storage_request(config: AppConfig, normalized) -> StorageRequest:
 
 
 def _latest_xlsx(directory: Path) -> Path:
+    """Return the most recently modified XLSX file in a directory.
+
+    Args:
+        directory: Directory to scan.
+
+    Returns:
+        Path to the newest XLSX file.
+
+    Raises:
+        FileNotFoundError: If the directory contains no XLSX files.
+    """
     candidates = list(directory.glob("*.xlsx"))
     if not candidates:
         raise FileNotFoundError(f"No XLSX files found in {directory}.")
@@ -146,6 +202,17 @@ def _latest_xlsx(directory: Path) -> Path:
 
 
 def _local_inputs(config: AppConfig) -> list[Path]:
+    """Return local XLSX inputs according to the configured source mode.
+
+    Args:
+        config: Application configuration.
+
+    Returns:
+        List of workbook paths to process.
+
+    Raises:
+        FileNotFoundError: If no XLSX files are available locally.
+    """
     if config.source.mode == "all":
         paths = sorted(config.download.output_dir.glob("*.xlsx"))
         if not paths:
@@ -157,6 +224,18 @@ def _local_inputs(config: AppConfig) -> list[Path]:
 
 
 def _select_candidates(config: AppConfig, discovery_result) -> list:
+    """Select discovery candidates for download.
+
+    Args:
+        config: Application configuration.
+        discovery_result: Result from the discovery stage.
+
+    Returns:
+        Candidates in processing order.
+
+    Raises:
+        ValueError: If overwrite storage is combined with ``source.mode="all"``.
+    """
     if config.source.mode == "all":
         if config.storage.mode == "overwrite":
             raise ValueError(
@@ -174,6 +253,22 @@ def _add_ingestion_metadata(
     source_sha256: str | None,
     source_version: str | None,
 ):
+    """Append ingestion metadata columns to every sheet in a dataset.
+
+    Args:
+        dataset: Normalized dataset to enrich.
+        ingested_at: Timestamp of the ingestion run.
+        source_url: Source URL or local path.
+        source_sha256: Source checksum when available.
+        source_version: Source version label when available.
+
+    Returns:
+        Dataset copy with ingestion columns and updated schema and mapping.
+
+    Raises:
+        TypeError: If a sheet has an unsupported dataframe type.
+        ValueError: If an ingestion column already exists in a sheet.
+    """
     ingested_at_value = ingested_at.isoformat()
     new_sheets = {}
     new_schema: dict[str, dict[str, str]] = {}
@@ -196,7 +291,7 @@ def _add_ingestion_metadata(
             df["source_version"] = source_version
             new_schema[sheet] = {k: str(v) for k, v in df.dtypes.items()}
         else:
-            raise ValueError("Unsupported dataframe type for ingestion metadata.")
+            raise TypeError("Unsupported dataframe type for ingestion metadata.")
 
         mapping = dict(dataset.column_mapping.get(sheet, {}))
         for name in ["ingested_at", "source_url", "source_sha256", "source_version"]:
@@ -214,6 +309,14 @@ def _add_ingestion_metadata(
 
 
 def _ensure_ingestion_columns_absent(dataframe) -> None:
+    """Raise if a sheet already contains an ingestion metadata column.
+
+    Args:
+        dataframe: Dataframe to validate.
+
+    Raises:
+        ValueError: If a reserved ingestion column is present.
+    """
     existing = set(dataframe.columns)
     for name in ["ingested_at", "source_url", "source_sha256", "source_version"]:
         if name in existing:

@@ -103,3 +103,6 @@ node_modules/
 # Ignorar toda la carpeta data/ (XLSX originales, Parquet, metadata)
 data/
 !important-data/.gitkeep
+
+# Custom
+.atl/

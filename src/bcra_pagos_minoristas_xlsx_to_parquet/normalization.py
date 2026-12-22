@@ -1,3 +1,5 @@
+"""Normalization of parsed workbook sheets into analytics-ready tables."""
+
 from __future__ import annotations
 
 import hashlib
@@ -23,6 +25,19 @@ def normalize_dataset(
     *,
     aliases: dict[str, list[str]] | None = None,
 ) -> NormalizedDataset:
+    """Normalize every sheet in a parsed dataset.
+
+    Args:
+        parsed: Parsed workbook containing source dataframes.
+        aliases: Optional mapping of canonical names to source column aliases.
+
+    Returns:
+        The normalized dataset with schema, mapping and row-count metadata.
+
+    Raises:
+        TypeError: If a sheet contains an unsupported dataframe type.
+        ValueError: If a sheet has ambiguous ``fecha``/``fecha_original`` columns.
+    """
     normalized_sheets: dict[str, Any] = {}
     schema: dict[str, dict[str, str]] = {}
     column_mapping: dict[str, dict[str, str]] = {}
@@ -42,7 +57,7 @@ def normalize_dataset(
             )
             schema[sheet] = {k: str(v) for k, v in normalized.dtypes.items()}
         else:
-            raise ValueError("Unsupported dataframe type for normalization.")
+            raise TypeError("Unsupported dataframe type for normalization.")
 
         normalized_sheets[sheet] = normalized
         column_mapping[sheet] = mapping
@@ -67,6 +82,15 @@ def _normalize_pandas(
     *,
     aliases: dict[str, list[str]] | None = None,
 ) -> tuple[pd.DataFrame, dict[str, str], dict[str, Any], int]:
+    """Normalize a pandas dataframe.
+
+    Args:
+        df: Source dataframe.
+        aliases: Optional alias configuration.
+
+    Returns:
+        Normalized dataframe, column mapping, schema report and dropped row count.
+    """
     new_columns, mapping, report = _build_column_mapping(
         list(df.columns), aliases=aliases
     )
@@ -95,6 +119,15 @@ def _normalize_polars(
     *,
     aliases: dict[str, list[str]] | None = None,
 ) -> tuple[pl.DataFrame, dict[str, str], dict[str, Any], int]:
+    """Normalize a Polars dataframe.
+
+    Args:
+        df: Source dataframe.
+        aliases: Optional alias configuration.
+
+    Returns:
+        Normalized dataframe, column mapping, schema report and dropped row count.
+    """
     new_columns, mapping, report = _build_column_mapping(df.columns, aliases=aliases)
     renamed = df.clone()
     renamed.columns = new_columns
@@ -118,11 +151,20 @@ def _build_column_mapping(
     *,
     aliases: dict[str, list[str]] | None = None,
 ) -> tuple[list[str], dict[str, str], dict[str, Any]]:
+    """Build normalized column names, mapping and schema report.
+
+    Args:
+        columns: Original column names.
+        aliases: Optional alias configuration.
+
+    Returns:
+        Unique canonical columns, original-to-canonical mapping and schema report.
+    """
     alias_lookup = _build_alias_lookup(aliases or {})
     normalized = [_snake_case(str(name)) for name in columns]
     resolved: list[str] = []
     aliases_used: list[dict[str, str]] = []
-    for original_name, normalized_name in zip(columns, normalized):
+    for original_name, normalized_name in zip(columns, normalized, strict=True):
         canonical = alias_lookup.get(normalized_name, normalized_name)
         resolved.append(canonical)
         if canonical != normalized_name:
@@ -130,7 +172,7 @@ def _build_column_mapping(
     unique = _ensure_unique(resolved)
     mapping: dict[str, str] = {}
     counts: dict[str, int] = {}
-    for original, new_name in zip(columns, unique):
+    for original, new_name in zip(columns, unique, strict=True):
         count = counts.get(original, 0) + 1
         counts[original] = count
         key = original if count == 1 else f"{original}__{count}"
@@ -146,6 +188,14 @@ def _build_column_mapping(
 
 
 def _build_alias_lookup(aliases: dict[str, list[str]]) -> dict[str, str]:
+    """Build a lookup from normalized aliases to canonical column names.
+
+    Args:
+        aliases: Mapping of canonical names to alias lists.
+
+    Returns:
+        Lookup from snake_case alias to canonical snake_case name.
+    """
     lookup: dict[str, str] = {}
     for canonical, values in aliases.items():
         canonical_name = _snake_case(canonical)
@@ -156,11 +206,27 @@ def _build_alias_lookup(aliases: dict[str, list[str]]) -> dict[str, str]:
 
 
 def _schema_fingerprint(columns: list[str]) -> str:
+    """Return a short SHA-256 fingerprint for an ordered column list.
+
+    Args:
+        columns: Column names that define the schema.
+
+    Returns:
+        First 12 hex characters of the schema hash.
+    """
     payload = json.dumps(columns, ensure_ascii=True, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
 
 
 def _snake_case(name: str) -> str:
+    """Convert a column name to lowercase ASCII snake_case.
+
+    Args:
+        name: Original column name.
+
+    Returns:
+        Normalized column name, defaulting to ``column`` when empty.
+    """
     normalized = unicodedata.normalize("NFKD", name)
     ascii_text = normalized.encode("ascii", "ignore").decode("ascii")
     value = re.sub(r"[^A-Za-z0-9]+", "_", ascii_text.strip().lower())
@@ -169,6 +235,14 @@ def _snake_case(name: str) -> str:
 
 
 def _ensure_unique(values: list[str]) -> list[str]:
+    """Append numeric suffixes to make column names unique.
+
+    Args:
+        values: Candidate column names.
+
+    Returns:
+        Unique column names preserving original order.
+    """
     seen: dict[str, int] = {}
     result: list[str] = []
     for value in values:
@@ -184,6 +258,18 @@ def _ensure_unique(values: list[str]) -> list[str]:
 def _normalize_fecha_pandas(
     df: pd.DataFrame, mapping: dict[str, str]
 ) -> tuple[pd.DataFrame, dict[str, str]]:
+    """Create ``fecha_original`` and month-start ``fecha`` columns for pandas.
+
+    Args:
+        df: Normalized dataframe.
+        mapping: Column mapping to update.
+
+    Returns:
+        Updated dataframe and mapping.
+
+    Raises:
+        ValueError: If both ``fecha`` and ``fecha_original`` already exist.
+    """
     if (
         _DATE_SOURCE_COLUMN not in df.columns
         and _DATE_ORIGINAL_COLUMN not in df.columns
@@ -219,6 +305,18 @@ def _normalize_fecha_pandas(
 def _normalize_fecha_polars(
     df: pl.DataFrame, mapping: dict[str, str]
 ) -> tuple[pl.DataFrame, dict[str, str]]:
+    """Create ``fecha_original`` and month-start ``fecha`` columns for Polars.
+
+    Args:
+        df: Normalized dataframe.
+        mapping: Column mapping to update.
+
+    Returns:
+        Updated dataframe and mapping.
+
+    Raises:
+        ValueError: If both ``fecha`` and ``fecha_original`` already exist.
+    """
     if (
         _DATE_SOURCE_COLUMN not in df.columns
         and _DATE_ORIGINAL_COLUMN not in df.columns
@@ -252,6 +350,15 @@ def _normalize_fecha_polars(
 
 
 def _ensure_polars_datetime(df: pl.DataFrame, column: str) -> pl.DataFrame:
+    """Ensure a Polars column is cast to a datetime dtype.
+
+    Args:
+        df: Source dataframe.
+        column: Column name to normalize.
+
+    Returns:
+        Dataframe with the column in ``pl.Datetime`` when possible.
+    """
     dtype = df.schema.get(column)
     if dtype is None:
         return df
@@ -267,6 +374,14 @@ def _ensure_polars_datetime(df: pl.DataFrame, column: str) -> pl.DataFrame:
 
 
 def _drop_trailing_blank_rows_pandas(df: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+    """Remove trailing blank rows from a pandas dataframe.
+
+    Args:
+        df: Source dataframe.
+
+    Returns:
+        Trimmed dataframe and the number of dropped rows.
+    """
     if df.empty:
         return df, 0
     trimmed = df.copy()
@@ -278,6 +393,14 @@ def _drop_trailing_blank_rows_pandas(df: pd.DataFrame) -> tuple[pd.DataFrame, in
 
 
 def _drop_trailing_blank_rows_polars(df: pl.DataFrame) -> tuple[pl.DataFrame, int]:
+    """Remove trailing blank rows from a Polars dataframe.
+
+    Args:
+        df: Source dataframe.
+
+    Returns:
+        Trimmed dataframe and the number of dropped rows.
+    """
     if df.is_empty():
         return df, 0
     trimmed = df.clone()
@@ -289,14 +412,24 @@ def _drop_trailing_blank_rows_polars(df: pl.DataFrame) -> tuple[pl.DataFrame, in
 
 
 def _row_is_blank_pandas(row: pd.Series) -> bool:
-    for _, value in row.items():
-        if not is_blank(value):
-            return False
-    return True
+    """Return whether every value in a pandas row is blank.
+
+    Args:
+        row: Row values to inspect.
+
+    Returns:
+        True when all values are blank.
+    """
+    return all(is_blank(value) for value in row)
 
 
 def _row_is_blank_polars(row: dict[str, Any]) -> bool:
-    for value in row.values():
-        if not is_blank(value):
-            return False
-    return True
+    """Return whether every value in a Polars row is blank.
+
+    Args:
+        row: Row values keyed by column name.
+
+    Returns:
+        True when all values are blank.
+    """
+    return all(is_blank(value) for value in row.values())
