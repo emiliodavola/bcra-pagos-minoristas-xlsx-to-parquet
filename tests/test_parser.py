@@ -107,3 +107,45 @@ def test_parser_drops_trailing_sparse_row_and_null_column(tmp_path) -> None:
         "Saldos en fondos comunes ri pspcp Monto nominal",
     ]
     assert len(result) == 1
+
+
+def test_parser_preserves_single_column_sheet_rows(tmp_path) -> None:
+    """Keep data rows when the sheet has only one column."""
+    raw = pd.DataFrame(
+        [
+            ["Concepto"],
+            [100],
+            [200],
+        ]
+    )
+    path = tmp_path / "single_column.xlsx"
+    raw.to_excel(path, header=False, index=False)
+
+    parsed = parse_workbook(path, engine="pandas")
+    result = parsed.sheets["Sheet1"]
+
+    assert list(result.columns) == ["Concepto"]
+    assert result["Concepto"].tolist() == [100, 200]
+
+    parsed_polars = parse_workbook(path, engine="polars")
+    polars_result = parsed_polars.sheets["Sheet1"]
+    assert polars_result.height == 2
+
+
+def test_parser_preserves_legitimate_trailing_single_value_row(tmp_path) -> None:
+    """Keep a trailing row whose single value belongs to a populated column."""
+    raw = pd.DataFrame(
+        [
+            ["Concepto", "Monto", "Nota"],
+            ["A", 100, "x"],
+            ["B", None, None],
+        ]
+    )
+    path = tmp_path / "trailing_value.xlsx"
+    raw.to_excel(path, header=False, index=False)
+
+    parsed = parse_workbook(path, engine="pandas")
+    result = parsed.sheets["Sheet1"]
+
+    assert len(result) == 2
+    assert result["Concepto"].tolist() == ["A", "B"]

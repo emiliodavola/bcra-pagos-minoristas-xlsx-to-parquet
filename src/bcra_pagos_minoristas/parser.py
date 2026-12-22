@@ -36,44 +36,43 @@ def parse_workbook(
     Raises:
         ValueError: If an unsupported parser engine is requested.
     """
-    excel = pd.ExcelFile(path)
-    target_sheets = sheet_names or excel.sheet_names
-
     sheets: dict[str, pl.DataFrame | pd.DataFrame] = {}
     row_counts: dict[str, int] = {}
     column_counts: dict[str, int] = {}
     inferred_types: dict[str, dict[str, str]] = {}
     header_row_index: dict[str, int] = {}
 
-    for sheet in target_sheets:
-        raw = pd.read_excel(excel, sheet_name=sheet, header=None, dtype=object)
-        header_idx = _find_header_row(raw)
-        header_row_index[sheet] = header_idx
-        headers, data_start = _extract_headers(raw, header_idx)
-        headers = _ensure_unique_headers(headers)
-        data = raw.iloc[data_start:].copy()
-        data.columns = headers
-        for column in data.columns:
-            if data[column].dtype == object:
-                data[column] = data[column].map(_blank_string_to_na)
-        data = data.infer_objects(copy=False)
-        data, _ = _drop_trailing_sparse_rows(data)
-        data = data.dropna(axis=1, how="all")
-        data = data.dropna(how="all")
-        data = data.reset_index(drop=True)
+    with pd.ExcelFile(path) as excel:
+        target_sheets = sheet_names or excel.sheet_names
+        for sheet in target_sheets:
+            raw = pd.read_excel(excel, sheet_name=sheet, header=None, dtype=object)
+            header_idx = _find_header_row(raw)
+            header_row_index[sheet] = header_idx
+            headers, data_start = _extract_headers(raw, header_idx)
+            headers = _ensure_unique_headers(headers)
+            data = raw.iloc[data_start:].copy()
+            data.columns = headers
+            for column in data.columns:
+                if data[column].dtype == object:
+                    data[column] = data[column].map(_blank_string_to_na)
+            data = data.infer_objects(copy=False)
+            data, _ = _drop_trailing_sparse_rows(data)
+            data = data.dropna(axis=1, how="all")
+            data = data.dropna(how="all")
+            data = data.reset_index(drop=True)
 
-        if engine == "polars":
-            dataframe = _to_polars(data)
-            inferred_types[sheet] = {k: str(v) for k, v in dataframe.schema.items()}
-        elif engine == "pandas":
-            dataframe = data
-            inferred_types[sheet] = {k: str(v) for k, v in dataframe.dtypes.items()}
-        else:
-            raise ValueError(f"Unsupported parser engine: {engine}")
+            if engine == "polars":
+                dataframe = _to_polars(data)
+                inferred_types[sheet] = {k: str(v) for k, v in dataframe.schema.items()}
+            elif engine == "pandas":
+                dataframe = data
+                inferred_types[sheet] = {k: str(v) for k, v in dataframe.dtypes.items()}
+            else:
+                raise ValueError(f"Unsupported parser engine: {engine}")
 
-        sheets[sheet] = dataframe
-        row_counts[sheet] = len(dataframe)
-        column_counts[sheet] = len(dataframe.columns)
+            sheets[sheet] = dataframe
+            row_counts[sheet] = len(dataframe)
+            column_counts[sheet] = len(dataframe.columns)
 
     metadata = ParsingMetadata(
         sheet_names=list(sheets.keys()),
@@ -248,17 +247,22 @@ def _blank_string_to_na(value: object) -> object:
 def _drop_trailing_sparse_rows(df: pd.DataFrame) -> tuple[pd.DataFrame, int]:
     """Remove trailing sparse rows from a worksheet.
 
+    Single-column sheets are left untouched because every row has at most one
+    populated cell. In multi-column sheets, a trailing row is dropped only when
+    it is completely blank or its lone value sits in a column with no other
+    values in the preceding rows.
+
     Args:
         df: Worksheet dataframe.
 
     Returns:
         Trimmed dataframe and the number of dropped rows.
     """
-    if df.empty:
+    if df.empty or len(df.columns) <= 1:
         return df, 0
     trimmed = df.copy()
     dropped = 0
-    while not trimmed.empty and _row_is_sparse_noise(trimmed.iloc[-1]):
+    while not trimmed.empty and _row_is_sparse_noise(trimmed):
         trimmed = trimmed.iloc[:-1].copy()
         dropped += 1
     return trimmed, dropped
@@ -349,17 +353,26 @@ def _stringify_value(value: object) -> str | None:
     return str(value)
 
 
-def _row_is_sparse_noise(row: pd.Series) -> bool:
-    """Return whether a row has at most one non-blank value.
+def _row_is_sparse_noise(df: pd.DataFrame) -> bool:
+    """Return whether the last row is trailing sparse noise.
 
     Args:
-        row: Row values to inspect.
+        df: Non-empty worksheet dataframe whose last row is inspected.
 
     Returns:
-        True when the row is sparse enough to treat as noise.
+        True when the last row is blank, or has a single value in a column
+        that has no values in the preceding rows.
     """
-    non_empty = [value for value in row.tolist() if not is_blank(value)]
-    return len(non_empty) <= 1
+    row = df.iloc[-1]
+    non_blank_positions: list[int] = [
+        position for position, value in enumerate(row.tolist()) if not is_blank(value)
+    ]
+    if not non_blank_positions:
+        return True
+    if len(non_blank_positions) > 1:
+        return False
+    column_values = df.iloc[:-1, non_blank_positions[0]]
+    return all(is_blank(value) for value in column_values)
 
 
 def _is_data_like_value(value: Any) -> bool:
