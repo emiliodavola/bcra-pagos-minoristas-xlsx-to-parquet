@@ -59,6 +59,14 @@ class DownloadResult(BaseModel):
     downloaded_at: datetime
 
 
+class SourceProvenance(BaseModel):
+    """Provenance metadata for a workbook processed from a local path."""
+
+    source_url: str
+    source_sha256: str | None = None
+    source_version: str | None = None
+
+
 class ParsingMetadata(BaseModel):
     """Structural metadata extracted from a parsed workbook."""
 

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import httpx
 import pandas as pd
@@ -28,7 +29,7 @@ from .storage import store_dataset
 _LOGGER = get_logger(__name__)
 
 if TYPE_CHECKING:
-    from .models import StorageRequest
+    from .models import SourceProvenance, StorageRequest
 
 
 def run_fetch(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
@@ -100,33 +101,67 @@ def run_parse(config: AppConfig, *, input_path: Path | None = None) -> ParsedDat
     return parsed
 
 
-def run_build(config: AppConfig, *, input_path: Path | None = None) -> dict:
+def run_build(
+    config: AppConfig,
+    *,
+    input_path: Path | None = None,
+    provenance: Mapping[Path, SourceProvenance | dict[str, Any]] | None = None,
+) -> dict[str, list[dict[str, Any]]]:
     """Parse, normalize and store downloaded workbooks.
 
     Args:
         config: Application configuration.
         input_path: Optional explicit workbook path.
+        provenance: Optional mapping from local workbook paths to source
+            provenance metadata.
 
     Returns:
-        Normalization and storage results for the processed files.
+        A dictionary with a ``results`` list containing normalization and
+        storage results for the processed files.
     """
     paths = [input_path] if input_path else _local_inputs(config)
-    results: list[dict] = []
+    results: list[dict[str, Any]] = []
     for path in paths:
         parsed = run_parse(config, input_path=path)
         normalized = normalize_dataset(parsed, aliases=config.normalization.aliases)
+        source = _resolve_provenance(path, provenance)
         normalized = _add_ingestion_metadata(
             normalized,
             ingested_at=datetime.now(UTC),
-            source_url=str(path),
-            source_sha256=None,
-            source_version=None,
+            source_url=source.source_url,
+            source_sha256=source.source_sha256,
+            source_version=source.source_version,
         )
         storage_result = store_dataset(request=_storage_request(config, normalized))
         results.append({"normalized": normalized, "storage": storage_result})
-    if len(results) == 1:
-        return results[0]
     return {"results": results}
+
+
+def _resolve_provenance(
+    path: Path,
+    provenance: Mapping[Path, SourceProvenance | dict[str, Any]] | None,
+) -> SourceProvenance:
+    """Return provenance metadata for a local workbook path.
+
+    Args:
+        path: Local workbook path.
+        provenance: Optional mapping from local workbook paths to source
+            provenance metadata.
+
+    Returns:
+        Supplied provenance metadata or a default based on the local path.
+    """
+    from .models import SourceProvenance
+
+    if provenance is not None:
+        entry = provenance.get(path)
+        if entry is None:
+            entry = provenance.get(path.resolve())
+        if entry is not None:
+            if isinstance(entry, SourceProvenance):
+                return entry
+            return SourceProvenance.model_validate(entry)
+    return SourceProvenance(source_url=str(path))
 
 
 def run_all(config: AppConfig, *, client: httpx.Client | None = None) -> dict:

@@ -94,21 +94,15 @@ def build(
     configure_logging(log_level)
     settings = load_config(config)
     result = run_build(settings)
-    if "results" in result:
-        payload = {
-            "results": [
-                {
-                    "normalized": item["normalized"].model_dump(by_alias=True),
-                    "storage": item["storage"].model_dump(),
-                }
-                for item in result["results"]
-            ]
-        }
-    else:
-        payload = {
-            "normalized": result["normalized"].model_dump(by_alias=True),
-            "storage": result["storage"].model_dump(),
-        }
+    payload = {
+        "results": [
+            {
+                "normalized": item["normalized"].model_dump(by_alias=True),
+                "storage": item["storage"].model_dump(),
+            }
+            for item in result["results"]
+        ]
+    }
     _write_metadata(payload, Path("data/metadata/build.json"))
     log_event(_LOGGER, "cli.build.completed")
 

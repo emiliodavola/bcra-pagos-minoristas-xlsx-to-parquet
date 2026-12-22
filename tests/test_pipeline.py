@@ -17,6 +17,7 @@ from bcra_pagos_minoristas.models import (
     DiscoveredFile,
     DiscoveryResult,
     DownloadRequest,
+    SourceProvenance,
 )
 from bcra_pagos_minoristas.parser import parse_workbook
 from bcra_pagos_minoristas.pipeline import (
@@ -126,14 +127,17 @@ class TestRunBuildIntegration:
         result = run_build(config, input_path=sample_path)
 
         # Verify normalized output exists and has data
-        assert "normalized" in result
-        normalized = result["normalized"]
+        assert isinstance(result["results"], list)
+        assert len(result["results"]) == 1
+        item = result["results"][0]
+        assert "normalized" in item
+        normalized = item["normalized"]
         assert len(normalized.sheets) >= 1
         assert "row_counts" in normalized.model_dump()
 
         # Verify storage output (storage is StorageResult model, not dict)
-        if "storage" in result:
-            storage = result["storage"]
+        if "storage" in item:
+            storage = item["storage"]
             # StorageResult has a 'paths' attribute with sheet_name -> Path mapping
             paths = storage.paths
             assert len(paths) >= 1
@@ -142,6 +146,38 @@ class TestRunBuildIntegration:
                 # Check parquet file exists (may be in a subdirectory)
                 if path.is_dir():
                     assert len(list(path.glob("*.parquet"))) > 0
+
+    def test_run_build_preserves_supplied_provenance(self, tmp_path) -> None:
+        """Use supplied source provenance for ingestion metadata columns."""
+        download_dir = tmp_path / "raw"
+        storage_dir = tmp_path / "curated"
+        download_dir.mkdir()
+        storage_dir.mkdir()
+        sample_path = download_dir / "sample.xlsx"
+        _make_sample_xlsx(sample_path)
+        config = AppConfig(
+            download={"output_dir": download_dir},
+            storage={
+                "output_dir": storage_dir,
+                "format": "parquet",
+                "mode": "overwrite",
+            },
+        )
+        provenance = {
+            sample_path: SourceProvenance(
+                source_url="https://example.com/sample.xlsx",
+                source_sha256="abc123",
+                source_version="2024.05",
+            )
+        }
+
+        result = run_build(config, input_path=sample_path, provenance=provenance)
+
+        assert len(result["results"]) == 1
+        sheet = result["results"][0]["normalized"].sheets["Sheet1"]
+        assert set(sheet["source_url"].to_list()) == {"https://example.com/sample.xlsx"}
+        assert set(sheet["source_sha256"].to_list()) == {"abc123"}
+        assert set(sheet["source_version"].to_list()) == {"2024.05"}
 
 
 class TestFullPipelineIntegration:
@@ -369,8 +405,9 @@ class TestEdgeCasesPipeline:
         )
         result = run_build(config, input_path=path)
 
-        assert "normalized" in result
-        normalized = result["normalized"]
+        assert isinstance(result["results"], list)
+        assert len(result["results"]) == 1
+        normalized = result["results"][0]["normalized"]
         for df in normalized.sheets.values():
             assert len(df) == 0 or df is not None
 
