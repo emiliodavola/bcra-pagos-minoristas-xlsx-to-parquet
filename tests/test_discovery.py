@@ -383,3 +383,111 @@ def test_discovery_rejects_non_http_source_url() -> None:
     )
     with pytest.raises(ValueError, match="http"):
         discover_files(request)
+
+
+def test_discovery_api_fallback_handles_request_failure() -> None:
+    """Surface no candidates when the BCRA search API request fails."""
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Serve an empty BCRA page and fail every API request."""
+        url = str(request.url)
+        requested.append(url)
+        if url == "https://www.bcra.gob.ar/informe":
+            return httpx.Response(200, text="<html></html>")
+        return httpx.Response(503, text="unavailable")
+
+    transport = httpx.MockTransport(handler)
+    request = DiscoveryRequest(
+        source_url="https://www.bcra.gob.ar/informe",
+        match_rules=[r"\.xlsx$"],
+    )
+    with (
+        httpx.Client(transport=transport) as client,
+        pytest.raises(ValueError, match="No matching XLSX files"),
+    ):
+        discover_files(request, client=client)
+
+    assert any(
+        url.startswith("https://svc-index.bcra.gob.ar/search/") for url in requested
+    )
+
+
+def test_discovery_api_fallback_skips_failing_publication() -> None:
+    """Skip a failing API publication page and continue with the next hit."""
+    api_payload: dict = {
+        "hits": {
+            "hits": [
+                {
+                    "_source": {
+                        "permalink": "https://www.bcra.gob.ar/publicaciones/broken/"
+                    }
+                },
+                {
+                    "_source": {
+                        "permalink": "https://www.bcra.gob.ar/publicaciones/working/"
+                    }
+                },
+            ]
+        }
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Serve the API payload, a failing page and a working page."""
+        url = str(request.url)
+        if url == "https://www.bcra.gob.ar/informe":
+            return httpx.Response(200, text="<html></html>")
+        if url.startswith("https://svc-index.bcra.gob.ar/search/"):
+            return httpx.Response(200, json=api_payload)
+        if url == "https://www.bcra.gob.ar/publicaciones/broken/":
+            return httpx.Response(500, text="unavailable")
+        if url == "https://www.bcra.gob.ar/publicaciones/working/":
+            return httpx.Response(
+                200,
+                text='<html><a href="/archivos/2026-04.xlsx">x</a></html>',
+            )
+        return httpx.Response(404, text="not found")
+
+    transport = httpx.MockTransport(handler)
+    request = DiscoveryRequest(
+        source_url="https://www.bcra.gob.ar/informe",
+        match_rules=[r"\.xlsx$"],
+    )
+    with httpx.Client(transport=transport) as client:
+        result = discover_files(request, client=client)
+
+    assert result.selected.url == "https://www.bcra.gob.ar/archivos/2026-04.xlsx"
+
+
+@pytest.mark.parametrize(
+    ("high_filename", "low_filename", "expected_version"),
+    [
+        ("informe-2024-05-17.xlsx", "informe-2024-05.xlsx", "2024.05.17"),
+        ("informe-mayo-2024.xlsx", "informe-abril-2024.xlsx", "2024.05"),
+        ("informe-2024-mayo.xlsx", "informe-2024-abril.xlsx", "2024.05"),
+        ("informe-2.3.xlsx", "informe-2.2.xlsx", "2.3"),
+        ("informe-99.xlsx", "informe-98.xlsx", "99"),
+    ],
+)
+def test_discovery_extracts_dates_months_and_numeric_versions(
+    high_filename: str,
+    low_filename: str,
+    expected_version: str,
+) -> None:
+    """Extract deterministic versions from dates, Spanish months and numbers."""
+    html = (
+        "<html>"
+        f'<a href="https://example.com/{low_filename}">low</a>'
+        f'<a href="https://example.com/{high_filename}">high</a>'
+        "</html>"
+    )
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, text=html))
+    request = DiscoveryRequest(
+        source_url="https://example.com",
+        match_rules=[r"\.xlsx$"],
+    )
+    with httpx.Client(transport=transport) as client:
+        result = discover_files(request, client=client)
+
+    assert result.selected.filename == high_filename
+    assert result.selected.version == expected_version

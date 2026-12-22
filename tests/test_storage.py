@@ -213,3 +213,134 @@ def test_storage_manifest_outside_parquet_dataset(tmp_path) -> None:
     assert table.num_rows == 2
     manifests = list((tmp_path / "_manifests" / "sheet").glob("schema=*/manifest.json"))
     assert len(manifests) == 1
+
+
+def test_storage_overwrite_replaces_existing_dataset(tmp_path) -> None:
+    """Replace a previous dataset when writing in overwrite mode."""
+    first = NormalizedDataset(
+        sheets={"sheet": pd.DataFrame({"a": [1, 2]})},
+        schema_={"sheet": {"a": "int64"}},  # type: ignore[call-arg]
+        column_mapping={"sheet": {"a": "a"}},
+        row_counts={"sheet": 2},
+        dropped_rows={"sheet": 0},
+    )
+    second = NormalizedDataset(
+        sheets={"sheet": pd.DataFrame({"a": [3]})},
+        schema_={"sheet": {"a": "int64"}},  # type: ignore[call-arg]
+        column_mapping={"sheet": {"a": "a"}},
+        row_counts={"sheet": 1},
+        dropped_rows={"sheet": 0},
+    )
+
+    for dataset in (first, second):
+        result = store_dataset(
+            StorageRequest(
+                dataset=dataset,
+                output_path=tmp_path,
+                format="parquet",
+                partition_by=[],
+                mode="overwrite",
+            )
+        )
+
+    table = pq.read_table(result.paths["sheet"])
+    assert table.column("a").to_pylist() == [3]
+
+
+def test_storage_partitioned_overwrite_writes_hive_partitions(tmp_path) -> None:
+    """Write hive partitions when overwriting with partition_by."""
+    dataset = NormalizedDataset(
+        sheets={"sheet": pd.DataFrame({"a": [1, 2], "p": ["x", "y"]})},
+        schema_={"sheet": {"a": "int64", "p": "str"}},  # type: ignore[call-arg]
+        column_mapping={"sheet": {"a": "a", "p": "p"}},
+        row_counts={"sheet": 2},
+        dropped_rows={"sheet": 0},
+    )
+
+    result = store_dataset(
+        StorageRequest(
+            dataset=dataset,
+            output_path=tmp_path,
+            format="parquet",
+            partition_by=["p"],
+            mode="overwrite",
+        )
+    )
+
+    sheet_path = result.paths["sheet"]
+    assert (sheet_path / "p=x").is_dir()
+    assert (sheet_path / "p=y").is_dir()
+    assert _read_rows(sheet_path) == 2
+
+
+def test_storage_append_concatenates_without_source_url(tmp_path) -> None:
+    """Concatenate rows when appending datasets without a source_url column."""
+    first = NormalizedDataset(
+        sheets={"sheet": pd.DataFrame({"a": [1, 2]})},
+        schema_={"sheet": {"a": "int64"}},  # type: ignore[call-arg]
+        column_mapping={"sheet": {"a": "a"}},
+        row_counts={"sheet": 2},
+        dropped_rows={"sheet": 0},
+    )
+    second = NormalizedDataset(
+        sheets={"sheet": pd.DataFrame({"a": [3]})},
+        schema_={"sheet": {"a": "int64"}},  # type: ignore[call-arg]
+        column_mapping={"sheet": {"a": "a"}},
+        row_counts={"sheet": 1},
+        dropped_rows={"sheet": 0},
+    )
+
+    for dataset in (first, second):
+        result = store_dataset(
+            StorageRequest(
+                dataset=dataset,
+                output_path=tmp_path,
+                format="parquet",
+                partition_by=[],
+                mode="append",
+            )
+        )
+
+    assert _read_rows(result.paths["sheet"]) == 3
+
+
+def test_storage_append_empty_dataset_preserves_existing_rows(tmp_path) -> None:
+    """Keep stored rows when appending an empty dataset with the same schema."""
+    first = NormalizedDataset(
+        sheets={
+            "sheet": pd.DataFrame(
+                {"a": [1], "source_url": ["https://example.com/a.xlsx"]}
+            )
+        },
+        schema_={"sheet": {"a": "int64", "source_url": "str"}},  # type: ignore[call-arg]
+        column_mapping={"sheet": {"a": "a", "source_url": "source_url"}},
+        row_counts={"sheet": 1},
+        dropped_rows={"sheet": 0},
+    )
+    empty = NormalizedDataset(
+        sheets={
+            "sheet": pd.DataFrame(
+                {
+                    "a": pd.Series([], dtype="int64"),
+                    "source_url": pd.Series([], dtype="object"),
+                }
+            )
+        },
+        schema_={"sheet": {"a": "int64", "source_url": "str"}},  # type: ignore[call-arg]
+        column_mapping={"sheet": {"a": "a", "source_url": "source_url"}},
+        row_counts={"sheet": 0},
+        dropped_rows={"sheet": 0},
+    )
+
+    for dataset in (first, empty):
+        result = store_dataset(
+            StorageRequest(
+                dataset=dataset,
+                output_path=tmp_path,
+                format="parquet",
+                partition_by=[],
+                mode="append",
+            )
+        )
+
+    assert _read_rows(result.paths["sheet"]) == 1

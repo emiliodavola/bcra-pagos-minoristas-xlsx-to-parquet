@@ -70,6 +70,24 @@ def test_load_config_rejects_invalid_numeric_constraints(
         load_config()
 
 
+def test_load_config_merges_nested_file_and_env_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Merge nested environment overrides into values loaded from a file."""
+    config_path = tmp_path / "bcra.toml"
+    config_path.write_text(
+        '[download]\noutput_dir = "raw"\nretries = 1\ntimeout_seconds = 15\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("BCRA__DOWNLOAD__RETRIES", "4")
+
+    config = load_config(config_path)
+
+    assert config.download.output_dir == Path("raw")
+    assert config.download.retries == 4
+    assert config.download.timeout_seconds == 15
+
+
 def test_load_config_applies_typed_env_overrides(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -107,6 +125,8 @@ def test_load_config_applies_typed_env_overrides(
         ("-2.25", -2.25),
         ('["a", "b"]', ["a", "b"]),
         ('{"a": 1}', {"a": 1}),
+        ("[not-json", "[not-json"),
+        ("{bad", "{bad"),
         ("polars", "polars"),
     ],
 )
