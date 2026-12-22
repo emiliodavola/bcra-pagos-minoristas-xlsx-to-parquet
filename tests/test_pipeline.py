@@ -1,5 +1,7 @@
 """Integration tests for pipeline stages (run_fetch, run_build, run_all)."""
 
+import json
+from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
 
@@ -7,10 +9,14 @@ import httpx
 import pandas as pd
 import pyarrow.parquet as pq
 import pytest
+from typer.testing import CliRunner
 
+from bcra_pagos_minoristas.cli import app
 from bcra_pagos_minoristas.config import AppConfig
 from bcra_pagos_minoristas.download import download_file
 from bcra_pagos_minoristas.models import (
+    DiscoveredFile,
+    DiscoveryResult,
     DownloadRequest,
 )
 from bcra_pagos_minoristas.parser import parse_workbook
@@ -409,3 +415,78 @@ class TestEdgeCasesPipeline:
 
         assert parsed is not None
         assert len(parsed.sheets) >= 1
+
+    def test_run_fetch_records_all_download_failures(self, tmp_path) -> None:
+        """Record failed downloads and expose requested/attempted counts."""
+        html = """
+        <html>
+            <body>
+                <a href="/archivos/test-2024-05.xlsx">Mayo 2024</a>
+            </body>
+        </html>
+        """
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            """Return discovery HTML and fail every download request."""
+            url = str(request.url)
+            if "test-2024-05.xlsx" in url:
+                return httpx.Response(503, text="unavailable")
+            return httpx.Response(200, text=html)
+
+        transport = httpx.MockTransport(handler)
+        config = AppConfig(
+            download={"output_dir": tmp_path, "retries": 0},
+            source={"mode": "latest"},
+        )
+        with httpx.Client(transport=transport) as client:
+            result = run_fetch(config, client=client)
+
+        assert result["downloads"] == []
+        assert result["requested"] == 1
+        assert len(result["failures"]) == 1
+        assert result["failures"][0]["url"].endswith("test-2024-05.xlsx")
+        assert result["failures"][0]["filename"] == "test-2024-05.xlsx"
+        assert result["failures"][0]["error"]
+
+    def test_cli_fetch_exits_nonzero_when_all_downloads_fail(
+        self, tmp_path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Exit non-zero and expose failures when no download succeeds."""
+        selected = DiscoveredFile(
+            url="https://example.com/test-2024-05.xlsx",
+            filename="test-2024-05.xlsx",
+            version="2024.05",
+        )
+        discovery = DiscoveryResult(
+            source_url="https://example.com",
+            selected=selected,
+            candidates=[selected],
+            discovered_at=datetime(2024, 5, 25, tzinfo=UTC),
+            selection_reason="version",
+        )
+        failures = [
+            {
+                "url": selected.url,
+                "filename": selected.filename,
+                "error": "server error",
+            }
+        ]
+        monkeypatch.setattr(
+            "bcra_pagos_minoristas.cli.run_fetch",
+            lambda settings: {
+                "discovery": discovery,
+                "downloads": [],
+                "failures": failures,
+                "requested": 1,
+            },
+        )
+        monkeypatch.chdir(tmp_path)
+
+        result = CliRunner().invoke(app, ["fetch"])
+
+        assert result.exit_code == 1
+        metadata = json.loads(
+            (tmp_path / "data" / "metadata" / "fetch.json").read_text(encoding="utf-8")
+        )
+        assert metadata["downloads"] == []
+        assert metadata["failures"] == failures

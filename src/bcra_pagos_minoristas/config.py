@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+import json
 import os
 import tomllib
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
-class SourceConfig(BaseModel):
+class _StrictConfigModel(BaseModel):
+    """Base configuration model that rejects unknown keys."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class SourceConfig(_StrictConfigModel):
     """Configuration for the BCRA source discovery stage."""
 
     url: str = "https://www.bcra.gob.ar"
@@ -18,36 +25,36 @@ class SourceConfig(BaseModel):
     mode: Literal["latest", "all"] = "latest"
 
 
-class DownloadConfig(BaseModel):
+class DownloadConfig(_StrictConfigModel):
     """Configuration for downloading discovered files."""
 
     output_dir: Path = Path("data/raw")
-    retries: int = 3
-    timeout_seconds: int = 30
+    retries: int = Field(default=3, ge=0)
+    timeout_seconds: int = Field(default=30, gt=0)
 
 
-class ParserConfig(BaseModel):
+class ParserConfig(_StrictConfigModel):
     """Configuration for workbook parsing."""
 
-    engine: str = "polars"
+    engine: Literal["polars", "pandas"] = "polars"
 
 
-class NormalizationConfig(BaseModel):
+class NormalizationConfig(_StrictConfigModel):
     """Configuration for column normalization and aliases."""
 
     aliases: dict[str, list[str]] = Field(default_factory=dict)
 
 
-class StorageConfig(BaseModel):
+class StorageConfig(_StrictConfigModel):
     """Configuration for dataset storage."""
 
-    format: str = "parquet"
+    format: Literal["parquet", "delta"] = "parquet"
     output_dir: Path = Path("data/curated")
     partition_by: list[str] = Field(default_factory=list)
-    mode: str = "append"
+    mode: Literal["append", "overwrite"] = "append"
 
 
-class AppConfig(BaseModel):
+class AppConfig(_StrictConfigModel):
     """Top-level application configuration grouped by pipeline stage."""
 
     source: SourceConfig = Field(default_factory=SourceConfig)
@@ -65,7 +72,12 @@ def load_config(path: Path | None = None) -> AppConfig:
 
     Returns:
         The validated application configuration.
+
+    Raises:
+        FileNotFoundError: If an explicitly supplied configuration path is missing.
     """
+    if path is not None and not path.exists():
+        raise FileNotFoundError(f"Configuration file not found: {path}")
     config_path = path or Path("bcra.toml")
     data: dict[str, Any] = {}
     if config_path.exists():
@@ -104,13 +116,27 @@ def _coerce_env_value(value: str) -> Any:
         value: Raw environment variable value.
 
     Returns:
-        A boolean, integer or the original string.
+        A boolean, integer, float, parsed JSON value or the original string.
     """
-    lowered = value.strip().lower()
-    if lowered in {"true", "false"}:
-        return lowered == "true"
-    if lowered.isdigit():
-        return int(lowered)
+    stripped: str = value.strip()
+    lowered: str = stripped.lower()
+    if lowered in {"true", "yes", "on"}:
+        return True
+    if lowered in {"false", "no", "off"}:
+        return False
+    if stripped.startswith(("[", "{")):
+        try:
+            return json.loads(stripped)
+        except json.JSONDecodeError:
+            pass
+    try:
+        return int(stripped)
+    except ValueError:
+        pass
+    try:
+        return float(stripped)
+    except ValueError:
+        pass
     return value
 
 
