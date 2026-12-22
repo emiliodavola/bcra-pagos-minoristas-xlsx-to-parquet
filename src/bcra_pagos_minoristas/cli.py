@@ -44,9 +44,18 @@ def fetch(
         {
             "discovery": result["discovery"].model_dump(),
             "downloads": [download.model_dump() for download in result["downloads"]],
+            "failures": result.get("failures", []),
         },
         Path("data/metadata/fetch.json"),
     )
+    if not result["downloads"]:
+        log_event(
+            _LOGGER,
+            "cli.fetch.failed",
+            requested=result.get("requested", 0),
+            failure_count=len(result.get("failures", [])),
+        )
+        raise typer.Exit(code=1)
     log_event(_LOGGER, "cli.fetch.completed")
 
 
