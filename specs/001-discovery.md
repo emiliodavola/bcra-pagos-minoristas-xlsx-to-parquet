@@ -69,13 +69,26 @@ Must allow discovery without downloading any content.
 ## R8
 If the source page lists publication pages, follow those pages (one level) to find matching XLSX links.
 
+## R9
+Source URLs must use HTTP or HTTPS and include a hostname; otherwise discovery raises `ValueError`.
+
+## R10
+Publication pages and workbook links must resolve to the same base domain as the source URL (exact host or subdomain). Links to other hosts are ignored.
+
+## R11
+Redirects must remain within the allowed host suffixes and are limited to 5 hops. A disallowed redirect from the main source raises `ValueError`; a disallowed or failing publication-page redirect is logged and skipped.
+
+## R12
+The BCRA search API fallback runs only when the source host is `bcra.gob.ar` or one of its subdomains. API permalinks and workbook links found through the API must also stay within the BCRA host suffix.
+
 ---
 
 # Failure Cases
 
 - No matching files found.
-- Invalid source URL.
+- Invalid source URL or unsupported scheme.
 - HTTP errors.
+- Redirects to disallowed hosts or too many redirects.
 - Ambiguous candidates with no deterministic tie-breaker.
 
 ---
