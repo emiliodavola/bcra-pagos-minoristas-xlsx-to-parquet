@@ -29,7 +29,12 @@ from .storage import store_dataset
 _LOGGER = get_logger(__name__)
 
 if TYPE_CHECKING:
-    from .models import SourceProvenance, StorageRequest
+    from .models import (
+        DataFrame,
+        NormalizedDataset,
+        SourceProvenance,
+        StorageRequest,
+    )
 
 
 def run_fetch(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
@@ -213,7 +218,9 @@ def run_all(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
     }
 
 
-def _storage_request(config: AppConfig, normalized) -> StorageRequest:
+def _storage_request(
+    config: AppConfig, normalized: NormalizedDataset
+) -> StorageRequest:
     """Build a storage request from configuration and normalized data.
 
     Args:
@@ -300,13 +307,13 @@ def _select_candidates(config: AppConfig, discovery_result) -> list:
 
 
 def _add_ingestion_metadata(
-    dataset,
+    dataset: NormalizedDataset,
     *,
     ingested_at: datetime,
     source_url: str,
     source_sha256: str | None,
     source_version: str | None,
-):
+) -> NormalizedDataset:
     """Append ingestion metadata columns to every sheet in a dataset.
 
     Args:
@@ -324,11 +331,12 @@ def _add_ingestion_metadata(
         ValueError: If an ingestion column already exists in a sheet.
     """
     ingested_at_value = ingested_at.isoformat()
-    new_sheets = {}
+    new_sheets: dict[str, DataFrame] = {}
     new_schema: dict[str, dict[str, str]] = {}
     new_mapping: dict[str, dict[str, str]] = {}
     for sheet, dataframe in dataset.sheets.items():
         _ensure_ingestion_columns_absent(dataframe)
+        df: DataFrame = dataframe
         if isinstance(dataframe, pl.DataFrame):
             df = dataframe.with_columns(
                 pl.lit(ingested_at_value).alias("ingested_at"),
@@ -362,7 +370,7 @@ def _add_ingestion_metadata(
     )
 
 
-def _ensure_ingestion_columns_absent(dataframe) -> None:
+def _ensure_ingestion_columns_absent(dataframe: DataFrame) -> None:
     """Raise if a sheet already contains an ingestion metadata column.
 
     Args:
