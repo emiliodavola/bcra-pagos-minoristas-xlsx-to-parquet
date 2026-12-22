@@ -5,6 +5,10 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from pandas import NA as _PANDAS_NA
+from pandas import NaT as _PANDAS_NAT
+from pandas import isna as _pandas_isna
+
 
 def unique_names(names: list[str]) -> list[str]:
     """Append numeric suffixes until every name is unique.
@@ -38,22 +42,27 @@ def unique_names(names: list[str]) -> list[str]:
 def is_blank(value: Any) -> bool:
     """Return ``True`` if *value* should be treated as blank/missing.
 
-    Handles ``None``, NaN, whitespace-only strings, and common numpy/pandas
-    missing-value types.  For edge cases (e.g. :class:`pandas.NaT`) it falls
-    back to :func:`pandas.isna` when the library is available.
+    Uses exact-type fast paths for common scalar values and then falls back to
+    module-level pandas missing-value detection for other scalar types.
+
+    Args:
+        value: Scalar cell value to inspect.
+
+    Returns:
+        True when the value is blank, NaN/NA/NaT, or whitespace-only text.
     """
     if value is None:
         return True
-    if isinstance(value, str):
+    value_type: type = type(value)
+    if value_type is str:
         return not value.strip()
+    if value_type is bool or value_type is int:
+        return False
+    if value_type is float:
+        return math.isnan(value)
+    if value is _PANDAS_NA or value is _PANDAS_NAT:
+        return True
     try:
-        return math.isnan(float(value))  # float('nan') or numpy nan
-    except (TypeError, ValueError, OverflowError):
-        pass
-    try:
-        from pandas import isna as _is_na
-
-        return bool(_is_na(value))
-    except ImportError:
-        pass
-    return False
+        return bool(_pandas_isna(value))
+    except (TypeError, ValueError):
+        return False
