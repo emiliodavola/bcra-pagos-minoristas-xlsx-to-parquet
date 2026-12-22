@@ -5,12 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import tempfile
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import polars as pl
 import pyarrow as pa
+import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 
 from .logging_utils import get_logger, log_event
@@ -85,6 +87,9 @@ def _write_parquet(
 ) -> None:
     """Write a dataframe as Parquet, optionally partitioned.
 
+    In append mode rows previously stored for the same ``source_url`` are
+    replaced instead of duplicated, making repeated ingestion idempotent.
+
     Args:
         dataframe: Polars or pandas dataframe to persist.
         path: Destination dataset directory.
@@ -92,16 +97,103 @@ def _write_parquet(
         mode: Storage mode (``append`` or ``overwrite``).
     """
     table = _to_arrow_table(dataframe)
-    if partition_by or mode == "append":
+    if mode == "append":
+        existing = _read_existing_table(path)
+        combined = table if existing is None else _replace_sources(existing, table)
+        _write_parquet_atomic(combined, path, partition_by)
+    elif partition_by:
         pq.write_to_dataset(
             table,
             root_path=str(path),
-            partition_cols=partition_by or None,
+            partition_cols=partition_by,
             compression="snappy",
         )
     else:
         file_path = path / "data.parquet"
         pq.write_table(table, file_path, compression="snappy")
+
+
+def _read_existing_table(path: Path) -> pa.Table | None:
+    """Read an existing Parquet dataset, ignoring non-Parquet files.
+
+    Args:
+        path: Existing dataset directory.
+
+    Returns:
+        Existing dataset table, or ``None`` when no Parquet files exist.
+    """
+    parquet_files: list[Path] = list(path.rglob("*.parquet"))
+    if not parquet_files:
+        return None
+    return ds.dataset(
+        str(path),
+        format="parquet",
+        partitioning="hive",
+        exclude_invalid_files=True,
+    ).to_table()
+
+
+def _replace_sources(existing: pa.Table, incoming: pa.Table) -> pa.Table:
+    """Combine existing and incoming rows, replacing rows per source URL.
+
+    Args:
+        existing: Rows already stored in the dataset.
+        incoming: New rows to append.
+
+    Returns:
+        Combined table where rows from incoming source URLs are replaced.
+    """
+    if incoming.num_rows == 0:
+        return existing
+    aligned_incoming: pa.Table = (
+        incoming.select(existing.column_names).cast(existing.schema)
+        if incoming.schema != existing.schema
+        else incoming
+    )
+    if (
+        "source_url" not in existing.column_names
+        or "source_url" not in aligned_incoming.column_names
+    ):
+        return pa.concat_tables([existing, aligned_incoming])
+    incoming_sources: set[str] = {
+        str(value)
+        for value in aligned_incoming.column("source_url").to_pylist()
+        if value is not None
+    }
+    existing_sources: list[str | None] = existing.column("source_url").to_pylist()
+    keep_mask: pa.Array = pa.array(
+        [value not in incoming_sources for value in existing_sources],
+        type=pa.bool_(),
+    )
+    filtered: pa.Table = existing.filter(keep_mask)
+    return pa.concat_tables([filtered, aligned_incoming])
+
+
+def _write_parquet_atomic(table: pa.Table, path: Path, partition_by: list[str]) -> None:
+    """Write a Parquet dataset atomically by replacing the directory.
+
+    Args:
+        table: Table to persist.
+        path: Destination dataset directory.
+        partition_by: Column names used for hive partitioning.
+    """
+    temp_dir: Path = Path(tempfile.mkdtemp(dir=path.parent, prefix=f".{path.name}."))
+    try:
+        if partition_by:
+            pq.write_to_dataset(
+                table,
+                root_path=str(temp_dir),
+                partition_cols=partition_by,
+                compression="snappy",
+            )
+        else:
+            pq.write_table(table, temp_dir / "data.parquet", compression="snappy")
+        if path.exists():
+            shutil.rmtree(path)
+        temp_dir.replace(path)
+    except Exception:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        raise
 
 
 def _write_delta(

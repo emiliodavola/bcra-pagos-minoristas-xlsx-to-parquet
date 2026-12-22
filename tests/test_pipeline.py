@@ -7,6 +7,7 @@ from pathlib import Path
 
 import httpx
 import pandas as pd
+import pyarrow.parquet as pq
 import pytest
 from typer.testing import CliRunner
 
@@ -383,6 +384,41 @@ class TestEdgeCasesPipeline:
                 download_file(request, client=client)
         finally:
             client.close()
+
+    def test_run_build_append_is_idempotent_for_all_sources(self, tmp_path) -> None:
+        """Re-running build with source.mode=all does not duplicate rows."""
+        download_dir = tmp_path / "raw"
+        storage_dir = tmp_path / "curated"
+        download_dir.mkdir()
+        storage_dir.mkdir()
+        _make_sample_xlsx(download_dir / "first.xlsx")
+        _make_sample_xlsx(download_dir / "second.xlsx")
+        config = AppConfig.model_validate(
+            {
+                "source": {"mode": "all"},
+                "download": {"output_dir": str(download_dir)},
+                "storage": {
+                    "output_dir": str(storage_dir),
+                    "format": "parquet",
+                    "mode": "append",
+                },
+            }
+        )
+
+        first_run = run_build(config)
+        result_items = first_run.get("results") or [first_run]
+        sheet_path = result_items[0]["storage"].paths["Sheet1"]
+        files = sorted(sheet_path.rglob("*.parquet"))
+        first_count = sum(len(pq.read_table(file)) for file in files)
+
+        second_run = run_build(config)
+        second_items = second_run.get("results") or [second_run]
+        second_sheet_path = second_items[0]["storage"].paths["Sheet1"]
+        second_files = sorted(second_sheet_path.rglob("*.parquet"))
+        second_count = sum(len(pq.read_table(file)) for file in second_files)
+
+        assert first_count == 2
+        assert second_count == first_count
 
     def test_run_build_empty_dataframe(self, tmp_path) -> None:
         """Verify build handles workbook with no data rows."""
