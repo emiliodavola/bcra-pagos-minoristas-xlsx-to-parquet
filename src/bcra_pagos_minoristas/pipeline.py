@@ -14,7 +14,13 @@ from .config import AppConfig
 from .discovery import discover_files, sort_candidates
 from .download import download_file
 from .logging_utils import get_logger, log_event
-from .models import DiscoveryRequest, DownloadRequest, DownloadResult, ParsedDataset
+from .models import (
+    DiscoveredFile,
+    DiscoveryRequest,
+    DownloadRequest,
+    DownloadResult,
+    ParsedDataset,
+)
 from .normalization import normalize_dataset
 from .parser import parse_workbook
 from .storage import store_dataset
@@ -34,7 +40,7 @@ def run_fetch(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
 
     Returns:
         A dictionary with the discovery result, successful downloads,
-        requested count and failure details.
+        candidate/download pairs, requested count and failure details.
     """
     discovery_request = DiscoveryRequest(
         source_url=config.source.url,
@@ -43,6 +49,7 @@ def run_fetch(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
     discovery_result = discover_files(discovery_request, client=client)
     candidates = _select_candidates(config, discovery_result)
     downloads: list[DownloadResult] = []
+    download_pairs: list[tuple[DiscoveredFile, DownloadResult]] = []
     failures: list[dict[str, str]] = []
     for candidate in candidates:
         download_request = DownloadRequest(
@@ -57,6 +64,7 @@ def run_fetch(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
                 timeout_seconds=config.download.timeout_seconds,
             )
             downloads.append(download_result)
+            download_pairs.append((candidate, download_result))
         except (httpx.HTTPError, OSError, ValueError, RuntimeError) as exc:
             failure = {
                 "url": candidate.url,
@@ -68,6 +76,7 @@ def run_fetch(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
     return {
         "discovery": discovery_result,
         "downloads": downloads,
+        "download_pairs": download_pairs,
         "failures": failures,
         "requested": len(candidates),
     }
@@ -135,13 +144,13 @@ def run_all(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
     """
     fetch_result = run_fetch(config, client=client)
     discovery = fetch_result["discovery"]
-    candidates = _select_candidates(config, discovery)
     downloads = fetch_result["downloads"]
-    if len(downloads) == 0:
+    download_pairs = fetch_result["download_pairs"]
+    if len(download_pairs) == 0:
         raise ValueError("No files downloaded successfully.")
 
     results: list[dict] = []
-    for candidate, download_result in zip(candidates, downloads, strict=False):
+    for candidate, download_result in download_pairs:
         parsed = run_parse(config, input_path=download_result.path)
         normalized = normalize_dataset(parsed, aliases=config.normalization.aliases)
         normalized = _add_ingestion_metadata(

@@ -20,6 +20,7 @@ from bcra_pagos_minoristas.models import (
 )
 from bcra_pagos_minoristas.parser import parse_workbook
 from bcra_pagos_minoristas.pipeline import (
+    run_all,
     run_build,
     run_fetch,
     run_parse,
@@ -209,6 +210,58 @@ class TestFullPipelineIntegration:
                 assert len(parsed.sheets) >= 1
         finally:
             client.close()
+
+    def test_run_all_pairs_successful_download_with_its_candidate(
+        self, tmp_path
+    ) -> None:
+        """Keep candidate provenance aligned when an earlier download fails."""
+        xlsx_bytes = BytesIO()
+        with pd.ExcelWriter(xlsx_bytes, engine="openpyxl") as writer:
+            pd.DataFrame({"A": [1, 2], "B": [3, 4]}).to_excel(
+                writer, sheet_name="Data", header=False, index=False
+            )
+        xlsx_bytes.seek(0)
+        xlsx_content = xlsx_bytes.read()
+
+        html = """
+        <html>
+            <body>
+                <a href="/archivos/test-2024-01.xlsx">Enero 2024</a>
+                <a href="/archivos/test-2024-05.xlsx">Mayo 2024</a>
+            </body>
+        </html>
+        """
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            """Fail the first candidate and serve the second workbook."""
+            url = str(request.url)
+            if "test-2024-01.xlsx" in url:
+                return httpx.Response(503, text="unavailable")
+            if "test-2024-05.xlsx" in url:
+                return httpx.Response(200, content=xlsx_content)
+            return httpx.Response(200, text=html)
+
+        transport = httpx.MockTransport(handler)
+        raw_dir = tmp_path / "raw"
+        curated_dir = tmp_path / "curated"
+        raw_dir.mkdir()
+        curated_dir.mkdir()
+        config = AppConfig(
+            source={"mode": "all", "url": "https://example.com"},
+            download={"output_dir": raw_dir, "retries": 0},
+            storage={"output_dir": curated_dir, "mode": "append"},
+        )
+        with httpx.Client(transport=transport) as client:
+            result = run_all(config, client=client)
+
+        assert len(result["results"]) == 1
+        item = result["results"][0]
+        assert item["download"].url.endswith("test-2024-05.xlsx")
+        for dataframe in item["normalized"].sheets.values():
+            assert set(dataframe["source_version"].to_list()) == {"2024.05"}
+            assert set(dataframe["source_url"].to_list()) == {
+                "https://example.com/archivos/test-2024-05.xlsx"
+            }
 
 
 class TestEdgeCasesPipeline:
