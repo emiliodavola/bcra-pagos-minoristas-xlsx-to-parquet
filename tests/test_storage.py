@@ -1,6 +1,10 @@
 """Tests for dataset storage backends."""
 
+from pathlib import Path
+
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 from bcra_pagos_minoristas.models import (
     NormalizedDataset,
@@ -73,3 +77,111 @@ def test_storage_versions_different_schemas(tmp_path) -> None:
 
     sheet_root = tmp_path / "sheet"
     assert len(list(sheet_root.glob("schema=*"))) == 2
+
+
+def _read_rows(path: Path) -> int:
+    """Count rows across all Parquet files in a dataset directory."""
+    files = sorted(path.rglob("*.parquet"))
+    table = pa.concat_tables([pq.read_table(file) for file in files])
+    return int(table.num_rows)
+
+
+def test_storage_append_replaces_rows_for_same_source(tmp_path) -> None:
+    """Do not duplicate rows when appending the same source again."""
+    first = NormalizedDataset(
+        sheets={
+            "sheet": pd.DataFrame(
+                {"a": [1, 2], "source_url": ["https://example.com/a.xlsx"] * 2}
+            )
+        },
+        schema_={"sheet": {"a": "int64", "source_url": "str"}},  # type: ignore[call-arg]
+        column_mapping={"sheet": {"a": "a", "source_url": "source_url"}},
+        row_counts={"sheet": 2},
+        dropped_rows={"sheet": 0},
+    )
+    updated = NormalizedDataset(
+        sheets={
+            "sheet": pd.DataFrame(
+                {"a": [1, 2, 3], "source_url": ["https://example.com/a.xlsx"] * 3}
+            )
+        },
+        schema_={"sheet": {"a": "int64", "source_url": "str"}},  # type: ignore[call-arg]
+        column_mapping={"sheet": {"a": "a", "source_url": "source_url"}},
+        row_counts={"sheet": 3},
+        dropped_rows={"sheet": 0},
+    )
+    other = NormalizedDataset(
+        sheets={
+            "sheet": pd.DataFrame(
+                {"a": [9], "source_url": ["https://example.com/b.xlsx"]}
+            )
+        },
+        schema_={"sheet": {"a": "int64", "source_url": "str"}},  # type: ignore[call-arg]
+        column_mapping={"sheet": {"a": "a", "source_url": "source_url"}},
+        row_counts={"sheet": 1},
+        dropped_rows={"sheet": 0},
+    )
+
+    for dataset in (first, updated, other):
+        result = store_dataset(
+            StorageRequest(
+                dataset=dataset,
+                output_path=tmp_path,
+                format="parquet",
+                partition_by=[],
+                mode="append",
+            )
+        )
+
+    assert _read_rows(result.paths["sheet"]) == 4
+
+
+def test_storage_append_replaces_rows_partitioned(tmp_path) -> None:
+    """Keep partitioned datasets idempotent when the same source is re-appended."""
+    first = NormalizedDataset(
+        sheets={
+            "sheet": pd.DataFrame(
+                {
+                    "a": [1, 2],
+                    "p": ["x", "y"],
+                    "source_url": ["https://example.com/a.xlsx"] * 2,
+                }
+            )
+        },
+        schema_={  # type: ignore[call-arg]
+            "sheet": {"a": "int64", "p": "str", "source_url": "str"}
+        },
+        column_mapping={"sheet": {"a": "a", "p": "p", "source_url": "source_url"}},
+        row_counts={"sheet": 2},
+        dropped_rows={"sheet": 0},
+    )
+    updated = NormalizedDataset(
+        sheets={
+            "sheet": pd.DataFrame(
+                {
+                    "a": [3],
+                    "p": ["x"],
+                    "source_url": ["https://example.com/a.xlsx"],
+                }
+            )
+        },
+        schema_={  # type: ignore[call-arg]
+            "sheet": {"a": "int64", "p": "str", "source_url": "str"}
+        },
+        column_mapping={"sheet": {"a": "a", "p": "p", "source_url": "source_url"}},
+        row_counts={"sheet": 1},
+        dropped_rows={"sheet": 0},
+    )
+
+    for dataset in (first, updated):
+        result = store_dataset(
+            StorageRequest(
+                dataset=dataset,
+                output_path=tmp_path,
+                format="parquet",
+                partition_by=["p"],
+                mode="append",
+            )
+        )
+
+    assert _read_rows(result.paths["sheet"]) == 1
