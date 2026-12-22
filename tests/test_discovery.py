@@ -459,6 +459,64 @@ def test_discovery_api_fallback_skips_failing_publication() -> None:
     assert result.selected.url == "https://www.bcra.gob.ar/archivos/2026-04.xlsx"
 
 
+def test_discovery_api_fallback_supports_current_results_payload() -> None:
+    """Parse current results[].url payloads and request up to 100 results."""
+    api_payload: dict = {
+        "results": [
+            {
+                "url": (
+                    "https://www.bcra.gob.ar/catalogo_de_datos/"
+                    "indicadores-mensuales-de-pagos-minoristas/"
+                )
+            },
+            {
+                "url": (
+                    "https://www.bcra.gob.ar/publicaciones/"
+                    "informe-mensual-de-pagos-minoristas-julio-de-2026/"
+                )
+            },
+        ]
+    }
+    requested_queries: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Serve the current search API payload and publication page."""
+        url = str(request.url)
+        if url == "https://www.bcra.gob.ar/informe":
+            return httpx.Response(200, text="<html></html>")
+        if url.startswith("https://svc-index.bcra.gob.ar/search/"):
+            requested_queries.append(url)
+            return httpx.Response(200, json=api_payload)
+        if url == (
+            "https://www.bcra.gob.ar/publicaciones/"
+            "informe-mensual-de-pagos-minoristas-julio-de-2026/"
+        ):
+            return httpx.Response(
+                200,
+                text=(
+                    '<html><a href="/archivos/Pdfs/PublicacionesEstadisticas/'
+                    'Informes/series-informe-mensual-pagos-minoristas-2026-07.xlsx">'
+                    "xlsx</a></html>"
+                ),
+            )
+        return httpx.Response(404, text="not found")
+
+    transport = httpx.MockTransport(handler)
+    request = DiscoveryRequest(
+        source_url="https://www.bcra.gob.ar/informe",
+        match_rules=[r"\.xlsx$"],
+    )
+    with httpx.Client(transport=transport) as client:
+        result = discover_files(request, client=client)
+
+    assert len(requested_queries) == 1
+    assert "size=100" in requested_queries[0]
+    assert result.selected.filename == (
+        "series-informe-mensual-pagos-minoristas-2026-07.xlsx"
+    )
+    assert result.selected.version == "2026.07"
+
+
 @pytest.mark.parametrize(
     ("high_filename", "low_filename", "expected_version"),
     [

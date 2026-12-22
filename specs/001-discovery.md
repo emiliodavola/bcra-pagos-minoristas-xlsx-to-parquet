@@ -79,7 +79,7 @@ Publication pages and workbook links must resolve to the same base domain as the
 Redirects must remain within the allowed host suffixes and are limited to 5 hops. A disallowed redirect from the main source raises `ValueError`; a disallowed or failing publication-page redirect is logged and skipped.
 
 ## R12
-The BCRA search API fallback runs only when the source host is `bcra.gob.ar` or one of its subdomains. API permalinks and workbook links found through the API must also stay within the BCRA host suffix.
+The BCRA search API fallback runs only when the source host is `bcra.gob.ar` or one of its subdomains. It must accept the current `results[].url` payload (requesting up to 100 results) and the legacy `hits.hits[]._source.permalink` shape. API permalinks and workbook links found through the API must also stay within the BCRA host suffix.
 
 ---
 
