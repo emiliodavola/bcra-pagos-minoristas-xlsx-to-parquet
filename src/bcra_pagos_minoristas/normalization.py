@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import unicodedata
 from typing import Any
@@ -99,6 +100,11 @@ def _normalize_pandas(
     renamed = renamed.convert_dtypes()
     renamed = renamed.replace(r"^\s*$", pd.NA, regex=True)
     renamed, dropped_rows = _drop_trailing_blank_rows_pandas(renamed)
+    renamed, footnote_dropped, footnote_columns = _drop_trailing_footnote_rows_pandas(
+        renamed
+    )
+    renamed = _coerce_numeric_string_columns_pandas(renamed, footnote_columns)
+    dropped_rows += footnote_dropped
 
     renamed, mapping = _normalize_fecha_pandas(renamed, mapping)
     report["schema"] = {k: str(v) for k, v in renamed.dtypes.items()}
@@ -132,6 +138,11 @@ def _normalize_polars(
     renamed = df.clone()
     renamed.columns = new_columns
     renamed, dropped_rows = _drop_trailing_blank_rows_polars(renamed)
+    renamed, footnote_dropped, footnote_columns = _drop_trailing_footnote_rows_polars(
+        renamed
+    )
+    renamed = _coerce_numeric_string_columns_polars(renamed, footnote_columns)
+    dropped_rows += footnote_dropped
     renamed, mapping = _normalize_fecha_polars(renamed, mapping)
     report["schema"] = {k: str(v) for k, v in renamed.schema.items()}
     report["date_columns"] = {
@@ -424,3 +435,200 @@ def _row_is_blank_polars(row: dict[str, Any]) -> bool:
         True when all values are blank.
     """
     return all(is_blank(value) for value in row.values())
+
+
+def _parse_numeric_text(value: str) -> int | float | None:
+    """Parse a numeric string into an int or float when possible.
+
+    Args:
+        value: String value to parse.
+
+    Returns:
+        Parsed integer or float, or ``None`` when not numeric.
+    """
+    text = value.strip()
+    if not text:
+        return None
+    try:
+        return int(text)
+    except ValueError:
+        pass
+    try:
+        number = float(text.replace(",", "."))
+    except ValueError:
+        return None
+    if math.isfinite(number):
+        return number
+    return None
+
+
+def _footnote_column(
+    row_values: dict[str, Any],
+    date_columns: set[str],
+) -> str | None:
+    """Return the column holding a trailing footnote note, if any.
+
+    A footnote row has no date value, exactly one populated cell, and that
+    cell is non-numeric text.
+
+    Args:
+        row_values: Last row values keyed by column name.
+        date_columns: Normalized date column names present in the sheet.
+
+    Returns:
+        The footnote column name, or ``None`` when the row is not a footnote.
+    """
+    if not date_columns:
+        return None
+    for date_column in date_columns:
+        if not is_blank(row_values.get(date_column)):
+            return None
+    populated: list[tuple[str, Any]] = [
+        (column, value) for column, value in row_values.items() if not is_blank(value)
+    ]
+    if len(populated) != 1:
+        return None
+    column, value = populated[0]
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text or _parse_numeric_text(text) is not None:
+        return None
+    return column
+
+
+def _numeric_kind(values: list[Any]) -> str | None:
+    """Return ``int`` or ``float`` when all non-blank values are numeric strings.
+
+    Args:
+        values: Column values to inspect.
+
+    Returns:
+        ``"int"`` for integer strings, ``"float"`` when decimals are present,
+        or ``None`` when values are not all numeric strings.
+    """
+    non_blank: list[Any] = [value for value in values if not is_blank(value)]
+    if not non_blank:
+        return None
+    kind: str = "int"
+    for value in non_blank:
+        if not isinstance(value, str):
+            return None
+        parsed = _parse_numeric_text(value)
+        if parsed is None:
+            return None
+        if isinstance(parsed, float):
+            kind = "float"
+    return kind
+
+
+def _drop_trailing_footnote_rows_pandas(
+    df: pd.DataFrame,
+) -> tuple[pd.DataFrame, int, set[str]]:
+    """Drop trailing footnote rows from a pandas dataframe.
+
+    Args:
+        df: Normalized column names but not yet date-normalized dataframe.
+
+    Returns:
+        Trimmed dataframe, dropped row count and affected footnote columns.
+    """
+    date_columns: set[str] = {
+        column
+        for column in (_DATE_SOURCE_COLUMN, _DATE_ORIGINAL_COLUMN)
+        if column in df.columns
+    }
+    trimmed = df.copy()
+    dropped = 0
+    footnote_columns: set[str] = set()
+    while not trimmed.empty:
+        row_values: dict[str, Any] = trimmed.iloc[-1].to_dict()
+        column = _footnote_column(row_values, date_columns)
+        if column is None:
+            break
+        footnote_columns.add(column)
+        trimmed = trimmed.iloc[:-1].copy()
+        dropped += 1
+    return trimmed, dropped, footnote_columns
+
+
+def _drop_trailing_footnote_rows_polars(
+    df: pl.DataFrame,
+) -> tuple[pl.DataFrame, int, set[str]]:
+    """Drop trailing footnote rows from a Polars dataframe.
+
+    Args:
+        df: Normalized column names but not yet date-normalized dataframe.
+
+    Returns:
+        Trimmed dataframe, dropped row count and affected footnote columns.
+    """
+    date_columns: set[str] = {
+        column
+        for column in (_DATE_SOURCE_COLUMN, _DATE_ORIGINAL_COLUMN)
+        if column in df.columns
+    }
+    trimmed = df.clone()
+    dropped = 0
+    footnote_columns: set[str] = set()
+    while not trimmed.is_empty():
+        row_values: dict[str, Any] = trimmed.row(-1, named=True)
+        column = _footnote_column(row_values, date_columns)
+        if column is None:
+            break
+        footnote_columns.add(column)
+        trimmed = trimmed.head(trimmed.height - 1)
+        dropped += 1
+    return trimmed, dropped, footnote_columns
+
+
+def _coerce_numeric_string_columns_pandas(
+    df: pd.DataFrame,
+    columns: set[str],
+) -> pd.DataFrame:
+    """Coerce footnote-affected pandas string columns to numeric dtypes.
+
+    Args:
+        df: Dataframe after trailing footnote rows were removed.
+        columns: Column names that contained footnote text.
+
+    Returns:
+        Dataframe with numeric string columns coerced where safe.
+    """
+    result = df.copy()
+    for column in columns:
+        if column not in result.columns:
+            continue
+        values: list[Any] = result[column].tolist()
+        if _numeric_kind(values) is None:
+            continue
+        result[column] = pd.to_numeric(result[column], errors="coerce")
+    return result
+
+
+def _coerce_numeric_string_columns_polars(
+    df: pl.DataFrame,
+    columns: set[str],
+) -> pl.DataFrame:
+    """Coerce footnote-affected Polars string columns to numeric dtypes.
+
+    Args:
+        df: Dataframe after trailing footnote rows were removed.
+        columns: Column names that contained footnote text.
+
+    Returns:
+        Dataframe with numeric string columns coerced where safe.
+    """
+    result = df.clone()
+    for column in columns:
+        if column not in result.columns:
+            continue
+        values: list[Any] = result[column].to_list()
+        kind = _numeric_kind(values)
+        if kind is None:
+            continue
+        dtype = pl.Int64 if kind == "int" else pl.Float64
+        result = result.with_columns(
+            pl.col(column).str.strip_chars().cast(dtype, strict=False).alias(column)
+        )
+    return result

@@ -133,8 +133,43 @@ def _read_existing_table(path: Path) -> pa.Table | None:
     ).to_table()
 
 
+def _align_tables(
+    existing: pa.Table,
+    incoming: pa.Table,
+) -> tuple[pa.Table, pa.Table]:
+    """Align existing and incoming tables to a common promoted schema.
+
+    Args:
+        existing: Rows already stored in the dataset.
+        incoming: New rows to append.
+
+    Returns:
+        Existing and incoming tables cast to the same unified schema.
+
+    Raises:
+        ValueError: If the schemas cannot be unified safely.
+    """
+    if existing.schema == incoming.schema:
+        return existing, incoming
+    try:
+        aligned_incoming: pa.Table = incoming.select(existing.column_names)
+        unified_schema: pa.Schema = pa.unify_schemas(
+            [existing.schema, aligned_incoming.schema],
+            promote_options="permissive",
+        )
+        return existing.cast(unified_schema), aligned_incoming.cast(unified_schema)
+    except (pa.ArrowInvalid, pa.ArrowTypeError, KeyError) as exc:
+        raise ValueError(
+            "Incompatible schemas when appending to existing dataset: "
+            f"{existing.schema} vs {incoming.schema}"
+        ) from exc
+
+
 def _replace_sources(existing: pa.Table, incoming: pa.Table) -> pa.Table:
     """Combine existing and incoming rows, replacing rows per source URL.
+
+    Compatible schema differences are promoted to a unified schema before
+    filtering and concatenation.
 
     Args:
         existing: Rows already stored in the dataset.
@@ -142,30 +177,31 @@ def _replace_sources(existing: pa.Table, incoming: pa.Table) -> pa.Table:
 
     Returns:
         Combined table where rows from incoming source URLs are replaced.
+
+    Raises:
+        ValueError: If the schemas cannot be unified safely.
     """
     if incoming.num_rows == 0:
         return existing
-    aligned_incoming: pa.Table = (
-        incoming.select(existing.column_names).cast(existing.schema)
-        if incoming.schema != existing.schema
-        else incoming
-    )
+    aligned_existing, aligned_incoming = _align_tables(existing, incoming)
     if (
-        "source_url" not in existing.column_names
+        "source_url" not in aligned_existing.column_names
         or "source_url" not in aligned_incoming.column_names
     ):
-        return pa.concat_tables([existing, aligned_incoming])
+        return pa.concat_tables([aligned_existing, aligned_incoming])
     incoming_sources: set[str] = {
         str(value)
         for value in aligned_incoming.column("source_url").to_pylist()
         if value is not None
     }
-    existing_sources: list[str | None] = existing.column("source_url").to_pylist()
+    existing_sources: list[str | None] = aligned_existing.column(
+        "source_url"
+    ).to_pylist()
     keep_mask: pa.Array = pa.array(
         [value not in incoming_sources for value in existing_sources],
         type=pa.bool_(),
     )
-    filtered: pa.Table = existing.filter(keep_mask)
+    filtered: pa.Table = aligned_existing.filter(keep_mask)
     return pa.concat_tables([filtered, aligned_incoming])
 
 

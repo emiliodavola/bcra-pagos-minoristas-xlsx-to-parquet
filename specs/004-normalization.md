@@ -60,6 +60,9 @@ If a date column exists, preserve the source value in `fecha_original` and creat
 ## N10
 Rows without date and without values at the end of a sheet must be dropped.
 
+## N11
+Trailing footnote rows (missing date and a single non-numeric text note) must be dropped. Numeric-looking string columns affected only by removed footnote rows must be coerced to numeric types when all remaining values are numeric.
+
 ---
 
 # Failure Cases

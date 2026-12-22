@@ -52,6 +52,9 @@ Must support append mode.
 ## P4
 Must preserve schema consistency.
 
+## P5
+Must promote compatible column type differences (for example `int64` to `double`) when appending; incompatible schemas must raise a clear `ValueError`.
+
 ---
 
 # Delta Lake Requirements
