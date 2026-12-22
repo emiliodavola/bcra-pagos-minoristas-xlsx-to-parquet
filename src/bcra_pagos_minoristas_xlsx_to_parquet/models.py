@@ -1,3 +1,5 @@
+"""Pydantic models and result types for the BCRA payments pipeline."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -10,11 +12,15 @@ DataFrame = Any
 
 
 class DiscoveryRequest(BaseModel):
+    """Request parameters for discovering candidate XLSX files."""
+
     source_url: str
     match_rules: list[str]
 
 
 class DiscoveredFile(BaseModel):
+    """A candidate file found during discovery."""
+
     url: str
     filename: str
     modified_at: datetime | None = None
@@ -22,6 +28,8 @@ class DiscoveredFile(BaseModel):
 
 
 class DiscoveryResult(BaseModel):
+    """Result of a discovery run, including all candidates and the selected file."""
+
     source_url: str
     selected: DiscoveredFile
     candidates: list[DiscoveredFile]
@@ -30,6 +38,8 @@ class DiscoveryResult(BaseModel):
 
 
 class DownloadRequest(BaseModel):
+    """Parameters for downloading a single file."""
+
     url: str
     output_dir: Path
     filename: str | None = None
@@ -38,6 +48,8 @@ class DownloadRequest(BaseModel):
 
 
 class DownloadResult(BaseModel):
+    """Metadata describing a downloaded file."""
+
     url: str
     path: Path
     size_bytes: int
@@ -48,6 +60,8 @@ class DownloadResult(BaseModel):
 
 
 class ParsingMetadata(BaseModel):
+    """Structural metadata extracted from a parsed workbook."""
+
     sheet_names: list[str]
     row_counts: dict[str, int]
     column_counts: dict[str, int]
@@ -56,6 +70,8 @@ class ParsingMetadata(BaseModel):
 
 
 class ParsedDataset(BaseModel):
+    """Parsed workbook sheets together with their structural metadata."""
+
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     sheets: dict[str, DataFrame]
@@ -63,6 +79,8 @@ class ParsedDataset(BaseModel):
 
 
 class NormalizedDataset(BaseModel):
+    """Normalized sheets with schema, column mapping and row-count metadata."""
+
     model_config = ConfigDict(arbitrary_types_allowed=True, populate_by_name=True)
 
     sheets: dict[str, DataFrame]
@@ -74,6 +92,8 @@ class NormalizedDataset(BaseModel):
 
 
 class StorageRequest(BaseModel):
+    """Parameters for writing a normalized dataset to a storage backend."""
+
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     dataset: NormalizedDataset
@@ -84,6 +104,8 @@ class StorageRequest(BaseModel):
 
 
 class StorageResult(BaseModel):
+    """Result metadata for stored dataset sheets."""
+
     paths: dict[str, Path]
     format: str
     row_counts: dict[str, int]

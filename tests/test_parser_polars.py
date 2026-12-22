@@ -14,6 +14,7 @@ def _make_sample_excel(tmp_path, rows):
 
 
 def test_polars_parser_detects_header_row(tmp_path) -> None:
+    """Detect the first header row with the Polars engine."""
     rows = [
         [None, None],
         ["Fecha", "Valor"],
@@ -28,6 +29,7 @@ def test_polars_parser_detects_header_row(tmp_path) -> None:
 
 
 def test_polars_parser_combines_double_header(tmp_path) -> None:
+    """Combine two header rows with the Polars engine."""
     rows = [
         ["Tarjetas de credito", None, "Tarjetas de debito", None],
         ["Cantidad", "Monto nominal", "Cantidad", "Monto nominal"],
@@ -45,6 +47,7 @@ def test_polars_parser_combines_double_header(tmp_path) -> None:
 
 
 def test_polars_parser_combines_triple_header(tmp_path) -> None:
+    """Combine three header rows with the Polars engine."""
     rows = [
         ["Tarjetas de credito", None],
         ["Un pago", None],
@@ -61,6 +64,7 @@ def test_polars_parser_combines_triple_header(tmp_path) -> None:
 
 
 def test_polars_parser_uniquifies_headers(tmp_path) -> None:
+    """Uniquify duplicate headers with the Polars engine."""
     rows = [
         ["Tarjetas", None],
         ["Un pago", None],
@@ -77,6 +81,7 @@ def test_polars_parser_uniquifies_headers(tmp_path) -> None:
 
 
 def test_polars_parser_drops_trailing_sparse_row_and_null_column(tmp_path) -> None:
+    """Drop trailing sparse rows and null columns with Polars."""
     rows = [
         ["Saldos en fondos comunes ri pspcp", None, None],
         ["Saldo", "Monto nominal", None],
@@ -144,7 +149,7 @@ def test_polars_parser_empty_workbook(tmp_path) -> None:
 
 
 def test_polars_parser_single_column(tmp_path) -> None:
-    """Test parsing a two-column workbook (single column would be dropped as sparse noise)."""
+    """Test parsing a simple two-column workbook."""
     rows = [["Concepto", "Valor"], ["A", 100], ["B", 200]]
     path = _make_sample_excel(tmp_path, rows)
 

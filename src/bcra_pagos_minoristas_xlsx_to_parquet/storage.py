@@ -1,3 +1,5 @@
+"""Storage backends for normalized datasets in Parquet or Delta Lake format."""
+
 from __future__ import annotations
 
 import hashlib
@@ -18,6 +20,17 @@ _LOGGER = get_logger(__name__)
 
 
 def store_dataset(request: StorageRequest) -> StorageResult:
+    """Persist every normalized sheet contained in a storage request.
+
+    Args:
+        request: Storage request with dataset, format, target path and mode.
+
+    Returns:
+        Paths, format and row counts for the stored sheets.
+
+    Raises:
+        ValueError: If the requested storage format is unsupported.
+    """
     paths: dict[str, Path] = {}
     row_counts: dict[str, int] = {}
 

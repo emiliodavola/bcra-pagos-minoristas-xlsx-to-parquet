@@ -1,3 +1,5 @@
+"""Normalization of parsed workbook sheets into analytics-ready tables."""
+
 from __future__ import annotations
 
 import hashlib
@@ -23,6 +25,19 @@ def normalize_dataset(
     *,
     aliases: dict[str, list[str]] | None = None,
 ) -> NormalizedDataset:
+    """Normalize every sheet in a parsed dataset.
+
+    Args:
+        parsed: Parsed workbook containing source dataframes.
+        aliases: Optional mapping of canonical names to source column aliases.
+
+    Returns:
+        The normalized dataset with schema, mapping and row-count metadata.
+
+    Raises:
+        TypeError: If a sheet contains an unsupported dataframe type.
+        ValueError: If a sheet has ambiguous ``fecha``/``fecha_original`` columns.
+    """
     normalized_sheets: dict[str, Any] = {}
     schema: dict[str, dict[str, str]] = {}
     column_mapping: dict[str, dict[str, str]] = {}
@@ -42,7 +57,7 @@ def normalize_dataset(
             )
             schema[sheet] = {k: str(v) for k, v in normalized.dtypes.items()}
         else:
-            raise ValueError("Unsupported dataframe type for normalization.")
+            raise TypeError("Unsupported dataframe type for normalization.")
 
         normalized_sheets[sheet] = normalized
         column_mapping[sheet] = mapping
@@ -122,7 +137,7 @@ def _build_column_mapping(
     normalized = [_snake_case(str(name)) for name in columns]
     resolved: list[str] = []
     aliases_used: list[dict[str, str]] = []
-    for original_name, normalized_name in zip(columns, normalized):
+    for original_name, normalized_name in zip(columns, normalized, strict=True):
         canonical = alias_lookup.get(normalized_name, normalized_name)
         resolved.append(canonical)
         if canonical != normalized_name:
@@ -130,7 +145,7 @@ def _build_column_mapping(
     unique = _ensure_unique(resolved)
     mapping: dict[str, str] = {}
     counts: dict[str, int] = {}
-    for original, new_name in zip(columns, unique):
+    for original, new_name in zip(columns, unique, strict=True):
         count = counts.get(original, 0) + 1
         counts[original] = count
         key = original if count == 1 else f"{original}__{count}"
@@ -289,14 +304,8 @@ def _drop_trailing_blank_rows_polars(df: pl.DataFrame) -> tuple[pl.DataFrame, in
 
 
 def _row_is_blank_pandas(row: pd.Series) -> bool:
-    for _, value in row.items():
-        if not is_blank(value):
-            return False
-    return True
+    return all(is_blank(value) for value in row)
 
 
 def _row_is_blank_polars(row: dict[str, Any]) -> bool:
-    for value in row.values():
-        if not is_blank(value):
-            return False
-    return True
+    return all(is_blank(value) for value in row.values())

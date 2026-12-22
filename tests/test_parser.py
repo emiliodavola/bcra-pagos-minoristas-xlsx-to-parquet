@@ -1,9 +1,12 @@
+"""Tests for workbook parsing and header detection."""
+
 import pandas as pd
 
 from bcra_pagos_minoristas_xlsx_to_parquet.parser import parse_workbook
 
 
 def test_parser_detects_header_row(tmp_path) -> None:
+    """Detect the first header row after leading blank rows."""
     raw = pd.DataFrame(
         [
             [None, None],
@@ -21,6 +24,7 @@ def test_parser_detects_header_row(tmp_path) -> None:
 
 
 def test_parser_combines_double_header(tmp_path) -> None:
+    """Combine two header rows into unique column names."""
     raw = pd.DataFrame(
         [
             ["Tarjetas de credito", None, "Tarjetas de debito", None],
@@ -41,6 +45,7 @@ def test_parser_combines_double_header(tmp_path) -> None:
 
 
 def test_parser_combines_triple_header(tmp_path) -> None:
+    """Combine three header rows into unique column names."""
     raw = pd.DataFrame(
         [
             ["Tarjetas de credito", None],
@@ -60,6 +65,7 @@ def test_parser_combines_triple_header(tmp_path) -> None:
 
 
 def test_parser_uniquifies_headers(tmp_path) -> None:
+    """Append numeric suffixes to duplicate header names."""
     raw = pd.DataFrame(
         [
             ["Tarjetas", None],
@@ -79,6 +85,7 @@ def test_parser_uniquifies_headers(tmp_path) -> None:
 
 
 def test_parser_drops_trailing_sparse_row_and_null_column(tmp_path) -> None:
+    """Drop trailing sparse rows and all-null columns."""
     raw = pd.DataFrame(
         [
             ["Saldos en fondos comunes ri pspcp", None, None],

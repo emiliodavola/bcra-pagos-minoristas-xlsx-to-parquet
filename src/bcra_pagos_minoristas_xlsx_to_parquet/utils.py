@@ -13,7 +13,6 @@ def is_blank(value: Any) -> bool:
     missing-value types.  For edge cases (e.g. :class:`pandas.NaT`) it falls
     back to :func:`pandas.isna` when the library is available.
     """
-
     if value is None:
         return True
     if isinstance(value, str):

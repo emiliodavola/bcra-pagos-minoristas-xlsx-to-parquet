@@ -1,9 +1,9 @@
 """Pytest configuration and fixtures for bcra-pagos-minoristas tests."""
 
 import tempfile
+from collections.abc import Generator
 from datetime import datetime
 from pathlib import Path
-from typing import Generator
 
 import openpyxl
 import pandas as pd

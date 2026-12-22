@@ -1,3 +1,5 @@
+"""Command-line interface for the BCRA payments ETL pipeline."""
+
 from __future__ import annotations
 
 import json
@@ -14,6 +16,12 @@ _LOGGER = get_logger(__name__)
 
 
 def _write_metadata(payload: dict, output: Path) -> None:
+    """Write a metadata payload as formatted JSON.
+
+    Args:
+        payload: Metadata dictionary to serialize.
+        output: Destination JSON file path.
+    """
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(payload, default=str, indent=2), encoding="utf-8")
 
@@ -23,6 +31,12 @@ def fetch(
     config: Path | None = typer.Option(None, "--config", help="Path to bcra.toml"),
     log_level: str = typer.Option("INFO", "--log-level", help="Log verbosity"),
 ) -> None:
+    """Discover and download matching XLSX files.
+
+    Args:
+        config: Path to the TOML configuration file.
+        log_level: Logging verbosity level.
+    """
     _LOGGER.setLevel(log_level.upper())
     settings = load_config(config)
     result = run_fetch(settings)
@@ -41,6 +55,12 @@ def parse(
     config: Path | None = typer.Option(None, "--config", help="Path to bcra.toml"),
     log_level: str = typer.Option("INFO", "--log-level", help="Log verbosity"),
 ) -> None:
+    """Parse downloaded workbooks into structured datasets.
+
+    Args:
+        config: Path to the TOML configuration file.
+        log_level: Logging verbosity level.
+    """
     _LOGGER.setLevel(log_level.upper())
     settings = load_config(config)
     parsed = run_parse(settings)
@@ -56,6 +76,12 @@ def build(
     config: Path | None = typer.Option(None, "--config", help="Path to bcra.toml"),
     log_level: str = typer.Option("INFO", "--log-level", help="Log verbosity"),
 ) -> None:
+    """Normalize downloaded workbooks and persist them.
+
+    Args:
+        config: Path to the TOML configuration file.
+        log_level: Logging verbosity level.
+    """
     _LOGGER.setLevel(log_level.upper())
     settings = load_config(config)
     result = run_build(settings)
@@ -83,6 +109,12 @@ def run(
     config: Path | None = typer.Option(None, "--config", help="Path to bcra.toml"),
     log_level: str = typer.Option("INFO", "--log-level", help="Log verbosity"),
 ) -> None:
+    """Run the full fetch, parse, normalize and store pipeline.
+
+    Args:
+        config: Path to the TOML configuration file.
+        log_level: Logging verbosity level.
+    """
     _LOGGER.setLevel(log_level.upper())
     settings = load_config(config)
     result = run_all(settings)

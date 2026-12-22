@@ -1,3 +1,5 @@
+"""Workbook parsing with multi-row header detection and dataframe conversion."""
+
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -21,6 +23,19 @@ def parse_workbook(
     engine: Literal["polars", "pandas"] = "polars",
     sheet_names: list[str] | None = None,
 ) -> ParsedDataset:
+    """Parse every requested sheet from an Excel workbook.
+
+    Args:
+        path: Path to the XLSX workbook.
+        engine: Output dataframe engine, ``polars`` or ``pandas``.
+        sheet_names: Optional subset of sheet names to parse.
+
+    Returns:
+        The parsed sheets together with structural parsing metadata.
+
+    Raises:
+        ValueError: If an unsupported parser engine is requested.
+    """
     excel = pd.ExcelFile(path)
     target_sheets = sheet_names or excel.sheet_names
 
@@ -224,10 +239,11 @@ def _stringify_value(value: object) -> str | None:
     if value is None:
         return None
     try:
-        if pd.isna(value):
-            return None
-    except Exception:
-        pass
+        is_missing = bool(pd.isna(value))
+    except (TypeError, ValueError):
+        is_missing = False
+    if is_missing:
+        return None
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     return str(value)
@@ -243,6 +259,4 @@ def _is_data_like_value(value: Any) -> bool:
         return True
     if isinstance(value, bool):
         return False
-    if isinstance(value, (int, float)):
-        return True
-    return False
+    return isinstance(value, (int, float))

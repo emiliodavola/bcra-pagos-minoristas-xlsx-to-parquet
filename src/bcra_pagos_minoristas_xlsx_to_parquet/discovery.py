@@ -1,10 +1,12 @@
+"""Discovery of XLSX files published by the BCRA."""
+
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from collections.abc import Iterable
+from datetime import UTC, datetime
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Iterable
 from urllib.parse import urljoin, urlparse
 
 import httpx
@@ -33,6 +35,18 @@ def discover_files(
     *,
     client: httpx.Client | None = None,
 ) -> DiscoveryResult:
+    """Discover candidate XLSX files from the configured BCRA source.
+
+    Args:
+        request: Discovery request with source URL and matching rules.
+        client: Optional HTTP client to reuse.
+
+    Returns:
+        Discovery result with all candidates and the selected file.
+
+    Raises:
+        ValueError: If no candidate files match the configured rules.
+    """
     link_collector = _LinkCollector()
     close_client = False
     if client is None:
@@ -71,9 +85,12 @@ def discover_files(
     if not candidates:
         raise ValueError(
             "No matching XLSX files found for discovery request. "
-            f"Source URL: {request.source_url} | Match rules: {list(request.match_rules)}. "
+            f"Source URL: {request.source_url} | "
+            f"Match rules: {list(request.match_rules)}. "
             "Note: the BCRA website structure may have changed. "
-            "Please check https://www.bcra.gob.ar/informe-de-pagos-minoristas/ for updates."
+            "Please check "
+            "https://www.bcra.gob.ar/informe-de-pagos-minoristas/ "
+            "for updates."
         )
 
     selected = _select_candidate(candidates)
@@ -82,7 +99,7 @@ def discover_files(
         source_url=request.source_url,
         selected=selected,
         candidates=candidates,
-        discovered_at=datetime.utcnow(),
+        discovered_at=datetime.now(UTC),
         selection_reason=selection_reason,
     )
     log_event(
@@ -134,7 +151,15 @@ def _publication_links(source_url: str, links: Iterable[str]) -> list[str]:
 def _discover_via_api(
     request: DiscoveryRequest, client: httpx.Client
 ) -> list[DiscoveredFile]:
-    """Fallback discovery via BCRA search API when page scraping yields no XLSX files."""
+    """Discover candidates through the BCRA search API fallback.
+
+    Args:
+        request: Discovery request providing matching context.
+        client: HTTP client used to query the BCRA search service.
+
+    Returns:
+        Candidate files discovered through the API.
+    """
     candidates: list[DiscoveredFile] = []
 
     # Try to find publication pages via the BCRA search API
@@ -175,10 +200,21 @@ def _discover_via_api(
                                         version=None,
                                     )
                                 )
-                except Exception:
+                except (httpx.HTTPError, ValueError) as exc:
+                    log_event(
+                        _LOGGER,
+                        "discovery.publication_api_failed",
+                        url=permalink,
+                        error=str(exc),
+                    )
                     continue
-    except Exception:
-        pass
+    except (httpx.HTTPError, ValueError) as exc:
+        log_event(
+            _LOGGER,
+            "discovery.api_fallback_failed",
+            source_url=request.source_url,
+            error=str(exc),
+        )
 
     return candidates
 
@@ -265,6 +301,15 @@ def sort_candidates(
     *,
     descending: bool = False,
 ) -> list[DiscoveredFile]:
+    """Sort discovered candidates by version, modification date and URL.
+
+    Args:
+        candidates: Candidate files to sort.
+        descending: Whether to return the highest-ranked candidates first.
+
+    Returns:
+        A new sorted list of candidates.
+    """
     return sorted(
         candidates,
         key=lambda candidate: (

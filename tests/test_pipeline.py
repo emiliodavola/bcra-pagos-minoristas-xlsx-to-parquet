@@ -89,7 +89,7 @@ class TestRunParseIntegration:
 
         assert parsed is not None
         assert len(parsed.sheets) >= 1
-        for sheet_name, df in parsed.sheets.items():
+        for df in parsed.sheets.values():
             assert len(df) > 0
 
 
@@ -221,7 +221,7 @@ class TestEdgeCasesPipeline:
         config = AppConfig()
         client = httpx.Client(transport=transport)
         try:
-            with pytest.raises(ValueError, match="No matching.*files"):
+            with pytest.raises(ValueError, match=r"No matching.*files"):
                 run_fetch(config, client=client)
         finally:
             client.close()
@@ -309,7 +309,7 @@ class TestEdgeCasesPipeline:
 
         assert "normalized" in result
         normalized = result["normalized"]
-        for sheet_name, df in normalized.sheets.items():
+        for df in normalized.sheets.values():
             assert len(df) == 0 or df is not None
 
     def test_run_parse_multiple_sheets(self, tmp_path) -> None:
@@ -328,12 +328,8 @@ class TestEdgeCasesPipeline:
         parsed = run_parse(config, input_path=path)
 
         assert len(parsed.sheets) == 2
-        assert "SheetA" in parsed.sheets or any(
-            "SheetA" in s for s in parsed.sheets.keys()
-        )
-        assert "SheetB" in parsed.sheets or any(
-            "SheetB" in s for s in parsed.sheets.keys()
-        )
+        assert "SheetA" in parsed.sheets or any("SheetA" in s for s in parsed.sheets)
+        assert "SheetB" in parsed.sheets or any("SheetB" in s for s in parsed.sheets)
 
     def test_run_fetch_with_no_match_rules(self, tmp_path) -> None:
         """Verify fetch raises when match rules find no files."""
@@ -350,7 +346,7 @@ class TestEdgeCasesPipeline:
         config = AppConfig()
         client = httpx.Client(transport=transport)
         try:
-            with pytest.raises(ValueError, match="No matching.*files"):
+            with pytest.raises(ValueError, match=r"No matching.*files"):
                 run_fetch(config, client=client)
         finally:
             client.close()
