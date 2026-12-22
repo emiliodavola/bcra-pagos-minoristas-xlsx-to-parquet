@@ -31,7 +31,7 @@ Test runner: `uv run python -m pytest` (offline, deterministic); checks `uv run 
 
 ### Phase 3 — Test coverage
 
-- T3 S3 (#32) branch `fix/32-test-coverage-gaps`; pending
+- T3 S3 (#32) branch `fix/32-test-coverage-gaps`; done (6521cf2)
   - CLI: cover `fetch`, `parse`, `build`, `run` output and metadata serialization (`build.json`, `run.json` exclude `sheets`), plus failure exit codes.
   - Config: cover explicit missing `--config`, unknown keys, numeric validation and `BCRA__*` env type coercion.
   - Download/discovery: cover retry/backoff, temp cleanup, `_discover_via_api` fallback, per-publication failures, and the host/link/redirect/size boundaries from S2.
@@ -53,3 +53,4 @@ Test runner: `uv run python -m pytest` (offline, deterministic); checks `uv run 
 - L2: Planning evidence (2026-12-22): open issues labeled `testing`/`ci`/`security` are #30, #31, #32 and #28. Local suite: 75 passed, total coverage 86% (discovery 79%, parser 78%, download 85%, storage 85%). `mypy src/ tests/` reports 15 errors in `tests/test_pipeline.py`. Tests currently create `data/raw/test-2024-05.xlsx`. Workflows already use `@v7` actions and no black/isort steps. Phase order: #30 first to guarantee test isolation, #28 before #32 so new tests pin the security boundaries, #31 last so blocking mypy sees the final code.
 - L3: #30 implemented on `fix/30-test-data-isolation`: autouse `guard_repository_data_dir` in `tests/conftest.py`, isolated `config` fixture and `TestRunFetchIntegration.test_run_fetch_discovers_and_downloads` to `tmp_path`; observed RED (guard caught `data/raw/test-2024-05.xlsx`) then GREEN (75 passed, Ruff and pre-commit pass); commit e83d3a5.
 - L4: #28 implemented on `fix/28-download-security-boundaries`: shared host/redirect validation in `security.py`; discovery host/link/redirect/API restrictions; download redirect, size, content-type and filename checks; specs updated. Independent verifier PASS; advisories addressed with invalid Windows filename characters and extra boundary tests. 100 tests pass, Ruff and pre-commit pass; commits eec1291 and 8c04ba3.
+- L5: #32 implemented on `fix/32-test-coverage-gaps`: added offline tests for CLI fetch/parse metadata, nested config merge and invalid JSON-like env values, download retry/backoff/exhaustion and checksum temp cleanup, discovery API fallback failure/publication skip and version extraction, storage overwrite/partitioned overwrite/no-source_url/empty append, and Polars Date/Utf8/ambiguous/empty normalization cases. 126 tests pass; total coverage 91% (cli 100%, config 99%, normalization 98%, discovery 95%, download 90%, storage 89%); Ruff and pre-commit pass; commit 6521cf2.

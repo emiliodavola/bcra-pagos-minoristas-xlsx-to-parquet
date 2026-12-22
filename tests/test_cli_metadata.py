@@ -143,3 +143,72 @@ def test_cli_run_metadata_excludes_sheets(tmp_path: Path, monkeypatch) -> None:
     assert set(metadata) == _EXPECTED_METADATA_KEYS
     assert metadata["row_counts"] == {"Sheet1": 2}
     assert metadata["schema"] == {"Sheet1": {"a": "int64"}}
+
+
+def test_cli_fetch_writes_metadata_on_success(tmp_path: Path, monkeypatch) -> None:
+    """Write fetch metadata and exit successfully when downloads succeed."""
+    selected = DiscoveredFile(
+        url="https://example.com/file.xlsx",
+        filename="file.xlsx",
+        version="2024.05",
+    )
+    discovery = DiscoveryResult(
+        source_url="https://example.com",
+        selected=selected,
+        candidates=[selected],
+        discovered_at=datetime(2024, 5, 25, tzinfo=UTC),
+        selection_reason="version",
+    )
+    download = DownloadResult(
+        url=selected.url,
+        path=tmp_path / "raw" / "file.xlsx",
+        size_bytes=10,
+        sha256="abc",
+        etag=None,
+        last_modified=None,
+        downloaded_at=datetime(2024, 5, 25, tzinfo=UTC),
+    )
+    monkeypatch.setattr(
+        "bcra_pagos_minoristas.cli.run_fetch",
+        lambda settings: {
+            "discovery": discovery,
+            "downloads": [download],
+            "failures": [],
+            "requested": 1,
+        },
+    )
+    monkeypatch.chdir(tmp_path)
+
+    result = CliRunner().invoke(app, ["fetch"])
+
+    assert result.exit_code == 0, result.output
+    payload = json.loads(
+        (tmp_path / "data" / "metadata" / "fetch.json").read_text(encoding="utf-8")
+    )
+    assert payload["discovery"]["selected"]["filename"] == "file.xlsx"
+    assert payload["downloads"][0]["sha256"] == "abc"
+    assert payload["failures"] == []
+
+
+def test_cli_parse_writes_metadata(tmp_path: Path, monkeypatch) -> None:
+    """Write parse metadata for the downloaded workbook."""
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir()
+    _write_sample_xlsx(raw_dir / "sample.xlsx")
+    config_path = tmp_path / "bcra.toml"
+    config_path.write_text(
+        f'[download]\noutput_dir = "{raw_dir.as_posix()}"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+
+    result = CliRunner().invoke(app, ["parse", "--config", str(config_path)])
+
+    assert result.exit_code == 0, result.output
+    payload = json.loads(
+        (tmp_path / "data" / "metadata" / "parse.json").read_text(encoding="utf-8")
+    )
+    metadata = payload["metadata"]
+    assert "sheets" not in metadata
+    assert metadata["sheet_names"] == ["Sheet1"]
+    assert "Sheet1" in metadata["row_counts"]
