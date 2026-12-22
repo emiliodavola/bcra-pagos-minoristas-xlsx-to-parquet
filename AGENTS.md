@@ -84,6 +84,7 @@ and testing expectations (`008-testing.md`).
 
 - `README.md` is the primary README and must be written in **English**.
 - `README.es.md` is the secondary README and must be written in **Spanish**.
+- `CONTRIBUTING.md` must be written in **English**.
 - Keep both READMEs in sync when changing installation, configuration, usage or outputs.
 - Code, identifiers, comments, commit messages, tests and technical docs default to English.
 

@@ -1,27 +1,28 @@
 # Contributing
 
-Gracias por interesarte en contribuir.
+Thanks for your interest in contributing.
 
-## Cómo empezar
+## Getting started
 
-1. Instala dependencias con `uv sync`.
-2. Ejecuta las pruebas con `uv run python -m pytest`.
-3. Mantén los cambios pequeños y enfocados.
+1. Install dependencies with `uv sync`.
+2. Run the test suite with `uv run python -m pytest`.
+3. Keep changes small and focused.
 
-## Criterios generales
+## General guidelines
 
-- Las pruebas deben ser deterministas y usar fixtures locales.
-- No dependas de endpoints en vivo para validar cambios.
-- Conserva la estructura existente de configuración y pipeline.
-- Si agregas un nuevo dataset, documenta su comportamiento y salidas.
+- Tests must be deterministic and use local fixtures.
+- Do not rely on live endpoints to validate changes.
+- Preserve the existing configuration and pipeline structure.
+- If you add a new dataset, document its behavior and outputs.
 
-## Antes de abrir un PR
+## Before opening a pull request
 
-- Verifica que el README siga siendo correcto.
-- Asegúrate de no romper la CLI ni el formato de metadatos.
-- Incluye pruebas para cualquier cambio de comportamiento.
+- Verify that `README.md` and `README.es.md` remain accurate and in sync.
+- Make sure the CLI and metadata format are not broken.
+- Include tests for any behavior change.
+- Run `uv run ruff check .`, `uv run ruff format --check .` and `uv run pre-commit run --all-files`.
 
-## Estilo
+## Style
 
-- Sigue el estilo existente del repositorio.
-- Prefiere cambios pequeños, trazables y fáciles de revisar.
+- Follow the existing repository style and the conventions in `AGENTS.md`.
+- Prefer small, traceable, easy-to-review changes.
