@@ -56,7 +56,14 @@ def store_dataset(request: StorageRequest) -> StorageResult:
         else:
             raise ValueError(f"Unsupported storage format: {request.format}")
 
-        _write_manifest(request, sheet, sheet_path)
+        manifest_path = (
+            request.output_path
+            / "_manifests"
+            / _safe_name(sheet)
+            / _schema_snapshot_name(request.dataset, sheet)
+            / "manifest.json"
+        )
+        _write_manifest(request, sheet, manifest_path)
         paths[sheet] = sheet_path
         row_counts[sheet] = len(dataframe)
 
@@ -134,7 +141,7 @@ def _write_manifest(request: StorageRequest, sheet: str, path: Path) -> None:
     Args:
         request: Storage request with dataset metadata.
         sheet: Sheet name being stored.
-        path: Directory where the manifest is written.
+        path: Manifest file path outside the Parquet dataset directory.
     """
     schema = request.dataset.schema_.get(sheet, {})
     manifest = {
@@ -148,7 +155,8 @@ def _write_manifest(request: StorageRequest, sheet: str, path: Path) -> None:
         "row_count": request.dataset.row_counts.get(sheet, 0),
         "dropped_rows": request.dataset.dropped_rows.get(sheet, 0),
     }
-    path.joinpath("manifest.json").write_text(
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
         json.dumps(manifest, ensure_ascii=True, indent=2, default=str),
         encoding="utf-8",
     )

@@ -73,33 +73,34 @@ def download_file(
         client = httpx.Client(timeout=timeout_seconds, follow_redirects=True)
         close_client = True
     try:
-        attempts = max(1, retries + 1)
+        attempts: int = max(1, retries + 1)
         for attempt in range(1, attempts + 1):
+            temp_path: Path | None = None
             try:
                 with client.stream("GET", request.url) as response:
                     response.raise_for_status()
-                    etag = response.headers.get("ETag")
-                    last_modified = _parse_last_modified(
+                    etag: str | None = response.headers.get("ETag")
+                    last_modified: datetime | None = _parse_last_modified(
                         response.headers.get("Last-Modified")
                     )
-                    sha256 = hashlib.sha256()
+                    sha256: hashlib._Hash = hashlib.sha256()
                     with tempfile.NamedTemporaryFile(
                         mode="wb",
                         delete=False,
                         dir=request.output_dir,
                         prefix=f".{filename}.",
                     ) as tmp:
+                        temp_path = Path(tmp.name)
                         for chunk in response.iter_bytes():
                             tmp.write(chunk)
                             sha256.update(chunk)
-                        temp_path = Path(tmp.name)
-                    digest = sha256.hexdigest()
+                    digest: str = sha256.hexdigest()
                     if request.expected_sha256 and digest != request.expected_sha256:
-                        temp_path.unlink(missing_ok=True)
                         raise ValueError(
                             "Downloaded file checksum does not match expected SHA-256."
                         )
                     temp_path.replace(target_path)
+                    temp_path = None
                     result = DownloadResult(
                         url=request.url,
                         path=target_path,
@@ -122,6 +123,9 @@ def download_file(
                 if attempt == attempts:
                     raise
                 time.sleep(min(2 ** (attempt - 1), 8))
+            finally:
+                if temp_path is not None:
+                    temp_path.unlink(missing_ok=True)
         raise RuntimeError("Download attempts exhausted.")
     finally:
         if close_client:

@@ -18,6 +18,7 @@ from .logging_utils import get_logger, log_event
 from .models import (
     DiscoveryRequest,
     DownloadRequest,
+    DownloadResult,
     ParsedDataset,
     SourceProvenance,
 )
@@ -39,7 +40,8 @@ def run_fetch(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
         client: Optional HTTP client to reuse.
 
     Returns:
-        A dictionary with the discovery result and successful downloads.
+        A dictionary with the discovery result, successful downloads,
+        requested count and failure details.
     """
     discovery_request = DiscoveryRequest(
         source_url=config.source.url,
@@ -47,7 +49,8 @@ def run_fetch(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
     )
     discovery_result = discover_files(discovery_request, client=client)
     candidates = _select_candidates(config, discovery_result)
-    downloads = []
+    downloads: list[DownloadResult] = []
+    failures: list[dict[str, str]] = []
     for candidate in candidates:
         download_request = DownloadRequest(
             url=candidate.url,
@@ -62,14 +65,19 @@ def run_fetch(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
             )
             downloads.append(download_result)
         except (httpx.HTTPError, OSError, ValueError, RuntimeError) as exc:
-            log_event(
-                _LOGGER,
-                "download.failed",
-                url=candidate.url,
-                filename=candidate.filename,
-                error=str(exc),
-            )
-    return {"discovery": discovery_result, "downloads": downloads}
+            failure = {
+                "url": candidate.url,
+                "filename": candidate.filename,
+                "error": str(exc),
+            }
+            failures.append(failure)
+            log_event(_LOGGER, "download.failed", **failure)
+    return {
+        "discovery": discovery_result,
+        "downloads": downloads,
+        "failures": failures,
+        "requested": len(candidates),
+    }
 
 
 def run_parse(config: AppConfig, *, input_path: Path | None = None) -> ParsedDataset:
