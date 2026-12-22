@@ -41,7 +41,7 @@ Test runner: `uv run python -m pytest` (offline, deterministic); checks `uv run 
 
 ### Phase 4 — CI
 
-- T4 S4 (#31) branch `chore/31-ci-coverage-mypy`; done (d9f164e)
+- T4 S4 (#31) branch `chore/31-ci-coverage-mypy`; done (d9f164e, a9320cf)
   - Add `--cov-report=xml` to the pytest step (or remove the Codecov upload); verify the coverage upload succeeds.
   - Fix the mypy errors in `tests/test_pipeline.py` (dict configs vs Pydantic models, invalid `engine` literal), then remove `continue-on-error: true` from the `mypy` step in `.github/workflows/lint.yml`.
   - Confirm actions stay on current major versions and that only Ruff handles lint/format; record the verification in the PR.
@@ -55,3 +55,4 @@ Test runner: `uv run python -m pytest` (offline, deterministic); checks `uv run 
 - L4: #28 implemented on `fix/28-download-security-boundaries`: shared host/redirect validation in `security.py`; discovery host/link/redirect/API restrictions; download redirect, size, content-type and filename checks; specs updated. Independent verifier PASS; advisories addressed with invalid Windows filename characters and extra boundary tests. 100 tests pass, Ruff and pre-commit pass; commits eec1291 and 8c04ba3.
 - L5: #32 implemented on `fix/32-test-coverage-gaps`: added offline tests for CLI fetch/parse metadata, nested config merge and invalid JSON-like env values, download retry/backoff/exhaustion and checksum temp cleanup, discovery API fallback failure/publication skip and version extraction, storage overwrite/partitioned overwrite/no-source_url/empty append, and Polars Date/Utf8/ambiguous/empty normalization cases. 126 tests pass; total coverage 91% (cli 100%, config 99%, normalization 98%, discovery 95%, download 90%, storage 89%); Ruff and pre-commit pass; commit 6521cf2.
 - L6: #31 implemented on `chore/31-ci-coverage-mypy`: pytest now writes `coverage.xml` for Codecov, mypy is blocking in `lint.yml`, and the 15 test typing errors are fixed with typed `DownloadConfig`/`StorageConfig`/`SourceConfig` models. Actions are already on `@v7` and only Ruff handles lint/format. Verified `coverage.xml` generation, `mypy src/ tests/` clean (24 files), 126 tests pass, Ruff and pre-commit pass; commit d9f164e.
+- L7: CI test matrix extended to Python 3.12-3.15 on `ubuntu-latest` and `windows-latest` with `fail-fast: false`; `UV_PYTHON` forces the requested version despite `.python-version` being pinned to 3.12. Coverage upload runs only on Ubuntu 3.12. Verified dependency sync and 126 tests on Windows Python 3.15.2; commit a9320cf.
