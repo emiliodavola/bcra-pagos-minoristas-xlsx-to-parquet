@@ -18,6 +18,8 @@ TOML
 [source]
 url = "https://www.bcra.gob.ar"
 match_rules = ["\\.xlsx$"]
+api_url = "https://svc-index.bcra.gob.ar"
+timeout_seconds = 30
 
 [download]
 output_dir = "data/raw"
