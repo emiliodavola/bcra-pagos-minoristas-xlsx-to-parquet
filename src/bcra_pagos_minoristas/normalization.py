@@ -13,7 +13,7 @@ import pandas as pd
 import polars as pl
 
 from .logging_utils import get_logger, log_event
-from .models import NormalizedDataset, ParsedDataset
+from .models import DataFrame, NormalizedDataset, ParsedDataset
 from .utils import is_blank, unique_names
 
 _LOGGER = get_logger(__name__)
@@ -39,7 +39,7 @@ def normalize_dataset(
         TypeError: If a sheet contains an unsupported dataframe type.
         ValueError: If a sheet has ambiguous ``fecha``/``fecha_original`` columns.
     """
-    normalized_sheets: dict[str, Any] = {}
+    normalized_sheets: dict[str, DataFrame] = {}
     schema: dict[str, dict[str, str]] = {}
     column_mapping: dict[str, dict[str, str]] = {}
     row_counts: dict[str, int] = {}

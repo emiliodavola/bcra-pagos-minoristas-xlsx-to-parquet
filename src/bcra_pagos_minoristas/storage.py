@@ -7,7 +7,6 @@ import json
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Any
 
 import pandas as pd
 import polars as pl
@@ -16,7 +15,7 @@ import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 
 from .logging_utils import get_logger, log_event
-from .models import NormalizedDataset, StorageRequest, StorageResult
+from .models import DataFrame, NormalizedDataset, StorageRequest, StorageResult
 
 _LOGGER = get_logger(__name__)
 
@@ -80,7 +79,7 @@ def store_dataset(request: StorageRequest) -> StorageResult:
 
 
 def _write_parquet(
-    dataframe: Any,
+    dataframe: DataFrame,
     path: Path,
     partition_by: list[str],
     mode: str,
@@ -233,7 +232,7 @@ def _write_parquet_atomic(table: pa.Table, path: Path, partition_by: list[str]) 
 
 
 def _write_delta(
-    dataframe: Any,
+    dataframe: DataFrame,
     path: Path,
     partition_by: list[str],
     mode: str,
@@ -310,7 +309,7 @@ def _schema_snapshot_name(dataset: NormalizedDataset, sheet: str) -> str:
     return f"schema={fingerprint}"
 
 
-def _to_arrow_table(dataframe: Any) -> pa.Table:
+def _to_arrow_table(dataframe: DataFrame) -> pa.Table:
     """Convert a supported dataframe to a PyArrow table.
 
     Args:

@@ -99,7 +99,9 @@ def test_parser_uniquifies_headers_with_suffix_collisions(tmp_path) -> None:
     columns = list(parsed.sheets["Sheet1"].columns)
 
     assert columns == ["Cantidad", "Cantidad_2", "Cantidad_2_2", "Cantidad_3"]
-    assert parsed.sheets["Sheet1"].iloc[0].tolist() == [10, 12, 14, 16]
+    sheet = parsed.sheets["Sheet1"]
+    assert isinstance(sheet, pd.DataFrame)
+    assert sheet.iloc[0].tolist() == [10, 12, 14, 16]
 
 
 def test_parser_drops_trailing_sparse_row_and_null_column(tmp_path) -> None:
@@ -143,6 +145,7 @@ def test_parser_preserves_single_column_sheet_rows(tmp_path) -> None:
     result = parsed.sheets["Sheet1"]
 
     assert list(result.columns) == ["Concepto"]
+    assert isinstance(result, pd.DataFrame)
     assert result["Concepto"].tolist() == [100, 200]
 
     parsed_polars = parse_workbook(path, engine="polars")
@@ -166,4 +169,5 @@ def test_parser_preserves_legitimate_trailing_single_value_row(tmp_path) -> None
     result = parsed.sheets["Sheet1"]
 
     assert len(result) == 2
+    assert isinstance(result, pd.DataFrame)
     assert result["Concepto"].tolist() == ["A", "B"]

@@ -11,7 +11,7 @@ import polars as pl
 import pyarrow as pa
 
 from .logging_utils import get_logger, log_event
-from .models import ParsedDataset, ParsingMetadata
+from .models import DataFrame, ParsedDataset, ParsingMetadata
 from .utils import is_blank, unique_names
 
 _LOGGER = get_logger(__name__)
@@ -36,7 +36,7 @@ def parse_workbook(
     Raises:
         ValueError: If an unsupported parser engine is requested.
     """
-    sheets: dict[str, pl.DataFrame | pd.DataFrame] = {}
+    sheets: dict[str, DataFrame] = {}
     row_counts: dict[str, int] = {}
     column_counts: dict[str, int] = {}
     inferred_types: dict[str, dict[str, str]] = {}

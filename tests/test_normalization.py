@@ -49,7 +49,9 @@ def test_normalization_uniqueness_handles_suffix_collisions() -> None:
     columns = list(normalized.sheets["sheet"].columns)
 
     assert columns == ["cantidad", "cantidad_2", "cantidad_2_2", "cantidad_3"]
-    assert normalized.sheets["sheet"].iloc[0].tolist() == [1, 2, 3, 4]
+    result = normalized.sheets["sheet"]
+    assert isinstance(result, pd.DataFrame)
+    assert result.iloc[0].tolist() == [1, 2, 3, 4]
 
 
 def test_normalization_uniqueness_handles_suffix_collisions_polars() -> None:
@@ -99,6 +101,7 @@ def test_normalization_adds_month_start_fecha_and_keeps_original() -> None:
 
     normalized = normalize_dataset(parsed)
     result = normalized.sheets["sheet"]
+    assert isinstance(result, pd.DataFrame)
 
     assert list(result.columns) == ["fecha_original", "valor", "fecha"]
     assert result["fecha_original"].iloc[0] == pd.Timestamp("2024-05-17")
@@ -249,21 +252,6 @@ def test_normalization_empty_pandas_dataframe_keeps_zero_dropped() -> None:
     assert normalized.dropped_rows["sheet"] == 0
 
 
-def test_normalization_rejects_unsupported_dataframe_type() -> None:
-    """Raise TypeError for a sheet that is not a pandas or Polars dataframe."""
-    metadata = ParsingMetadata(
-        sheet_names=["sheet"],
-        row_counts={"sheet": 1},
-        column_counts={"sheet": 1},
-        inferred_types={"sheet": {}},
-        header_row_index={"sheet": 0},
-    )
-    parsed = ParsedDataset(sheets={"sheet": [[1, 2]]}, metadata=metadata)
-
-    with pytest.raises(TypeError, match="Unsupported dataframe type"):
-        normalize_dataset(parsed)
-
-
 def test_normalization_drops_footnote_and_coerces_numeric_strings_polars() -> None:
     """Drop a trailing footnote row and coerce its affected numeric strings."""
     df = pl.DataFrame(
@@ -316,6 +304,7 @@ def test_normalization_drops_footnote_and_coerces_numeric_strings_pandas() -> No
     result = normalized.sheets["sheet"]
 
     assert len(result) == 2
+    assert isinstance(result, pd.DataFrame)
     assert pd.api.types.is_integer_dtype(result["cantidad"])
     assert result["cantidad"].tolist() == [100, 200]
     assert normalized.dropped_rows["sheet"] == 1

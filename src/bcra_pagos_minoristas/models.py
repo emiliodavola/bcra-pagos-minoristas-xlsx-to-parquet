@@ -6,9 +6,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
+import pandas as pd
+import polars as pl
 from pydantic import BaseModel, ConfigDict, Field
 
-DataFrame = Any
+type DataFrame = pd.DataFrame | pl.DataFrame
 
 
 class DiscoveryRequest(BaseModel):
