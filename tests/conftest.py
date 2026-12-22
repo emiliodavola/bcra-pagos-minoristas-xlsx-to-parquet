@@ -1,5 +1,6 @@
 """Pytest configuration and fixtures for bcra-pagos-minoristas tests."""
 
+import os
 import tempfile
 from collections.abc import Generator
 from datetime import datetime
@@ -9,11 +10,51 @@ import openpyxl
 import pandas as pd
 import pytest
 
-from bcra_pagos_minoristas.config import AppConfig
+from bcra_pagos_minoristas.config import AppConfig, DownloadConfig, StorageConfig
 from bcra_pagos_minoristas.models import (
     DiscoveredFile,
     DiscoveryResult,
 )
+
+_REPO_DATA_DIR: Path = Path(__file__).resolve().parents[1] / "data"
+
+
+def _snapshot_data_dir() -> dict[Path, tuple[int, int]]:
+    """Snapshot every file under the repository ``data`` directory.
+
+    Returns:
+        Mapping of relative paths to their size and modification time.
+    """
+    if not _REPO_DATA_DIR.exists():
+        return {}
+    entries: dict[Path, tuple[int, int]] = {}
+    for path in _REPO_DATA_DIR.rglob("*"):
+        if path.is_file():
+            stat: os.stat_result = path.stat()
+            entries[path.relative_to(_REPO_DATA_DIR)] = (
+                stat.st_size,
+                stat.st_mtime_ns,
+            )
+    return entries
+
+
+@pytest.fixture(autouse=True)
+def guard_repository_data_dir() -> Generator[None, None, None]:
+    """Fail when a test creates, modifies or deletes files under repo ``data/``."""
+    before: dict[Path, tuple[int, int]] = _snapshot_data_dir()
+    yield
+    after: dict[Path, tuple[int, int]] = _snapshot_data_dir()
+    created: list[str] = sorted(str(path) for path in after.keys() - before.keys())
+    removed: list[str] = sorted(str(path) for path in before.keys() - after.keys())
+    modified: list[str] = sorted(
+        str(path)
+        for path in before.keys() & after.keys()
+        if before[path] != after[path]
+    )
+    assert after == before, (
+        "Tests must not write into the repository data directory: "
+        f"created={created}, removed={removed}, modified={modified}"
+    )
 
 
 @pytest.fixture
@@ -25,8 +66,11 @@ def temp_dir() -> Generator[Path, None, None]:
 
 @pytest.fixture
 def config(temp_dir: Path) -> AppConfig:
-    """Provide a test configuration."""
-    return AppConfig()
+    """Provide a test configuration isolated to a temporary directory."""
+    return AppConfig(
+        download=DownloadConfig(output_dir=temp_dir / "raw"),
+        storage=StorageConfig(output_dir=temp_dir / "curated"),
+    )
 
 
 @pytest.fixture

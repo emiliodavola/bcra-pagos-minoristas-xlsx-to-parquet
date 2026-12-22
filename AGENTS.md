@@ -80,6 +80,17 @@ and testing expectations (`008-testing.md`).
 - Do not commit unless explicitly requested. Do not push, open PRs or delete remote branches
   without explicit user authorization for the remote operation.
 
+## GitHub templates
+
+- **Issues:** Every GitHub issue MUST be created with the repository templates in
+  `.github/ISSUE_TEMPLATE/`: `bug_report.md` for bugs and `feature_request.md` for features or
+  enhancements. Blank issues are disabled. Fill every section, keep the template title prefix and
+  label, and set an **assignee** before opening the issue.
+- **Pull requests:** Every pull request MUST use `.github/pull_request_template.md` and preserve
+  its sections and checklists. Link the issue (`Closes #N`), complete the Type, Compatibility
+  impact, Documentation and Checks sections honestly, and set an assignee.
+- Do not bypass, delete, or replace these templates with free-form text.
+
 ## Documentation language
 
 - `README.md` is the primary README and must be written in **English**.

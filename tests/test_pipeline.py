@@ -12,7 +12,7 @@ import pytest
 from typer.testing import CliRunner
 
 from bcra_pagos_minoristas.cli import app
-from bcra_pagos_minoristas.config import AppConfig
+from bcra_pagos_minoristas.config import AppConfig, DownloadConfig
 from bcra_pagos_minoristas.download import download_file
 from bcra_pagos_minoristas.models import (
     DiscoveredFile,
@@ -73,8 +73,10 @@ class TestRunFetchIntegration:
 
         transport = httpx.MockTransport(handler)
 
-        config = AppConfig()
-        result = run_fetch(config, client=httpx.Client(transport=transport))
+        download_dir: Path = tmp_path / "raw"
+        config = AppConfig(download=DownloadConfig(output_dir=download_dir))
+        with httpx.Client(transport=transport) as client:
+            result = run_fetch(config, client=client)
 
         # Verify discovery result
         assert "discovery" in result
@@ -84,6 +86,7 @@ class TestRunFetchIntegration:
         # Verify downloads are stored
         for download in result["downloads"]:
             assert download.path.exists()
+            assert download.path.is_relative_to(download_dir)
 
 
 class TestRunParseIntegration:
