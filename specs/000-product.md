@@ -94,7 +94,7 @@ The system must:
 
 ## Core
 
-- Python 3.10+
+- Python 3.12+
 - polars
 - pyarrow
 - httpx
