@@ -84,6 +84,24 @@ def test_parser_uniquifies_headers(tmp_path) -> None:
     assert columns[1] == "Tarjetas Un pago Cantidad_2"
 
 
+def test_parser_uniquifies_headers_with_suffix_collisions(tmp_path) -> None:
+    """Avoid emitting duplicate names when a suffix collides with a natural name."""
+    raw = pd.DataFrame(
+        [
+            ["Cantidad", "Cantidad", "Cantidad_2", "Cantidad"],
+            [10, 12, 14, 16],
+        ]
+    )
+    path = tmp_path / "collision_headers.xlsx"
+    raw.to_excel(path, header=False, index=False)
+
+    parsed = parse_workbook(path, engine="pandas")
+    columns = list(parsed.sheets["Sheet1"].columns)
+
+    assert columns == ["Cantidad", "Cantidad_2", "Cantidad_2_2", "Cantidad_3"]
+    assert parsed.sheets["Sheet1"].iloc[0].tolist() == [10, 12, 14, 16]
+
+
 def test_parser_drops_trailing_sparse_row_and_null_column(tmp_path) -> None:
     """Drop trailing sparse rows and all-null columns."""
     raw = pd.DataFrame(
