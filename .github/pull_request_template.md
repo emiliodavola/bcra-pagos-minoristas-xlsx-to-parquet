@@ -34,7 +34,7 @@ Closes #
 - [ ] `uv sync` / `uv lock` is up to date if dependencies changed.
 - [ ] `uv run ruff check .`
 - [ ] `uv run ruff format --check .`
-- [ ] `uv run mypy src/ tests/` (currently non-blocking in CI)
+- [ ] `uv run mypy src/ tests/`
 - [ ] `uv run pytest`
 - [ ] `uv run pre-commit run --all-files` (includes gitleaks) on a feature/fix branch.
 - [ ] No secrets, tokens, or credentials in the diff.

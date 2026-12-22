@@ -1,5 +1,9 @@
 # bcra-pagos-minoristas
 
+[![CI](https://github.com/emiliodavola/bcra-pagos-minoristas/actions/workflows/test.yml/badge.svg)](https://github.com/emiliodavola/bcra-pagos-minoristas/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python >=3.12](https://img.shields.io/badge/python-3.12%2B-3776AB)](pyproject.toml)
+
 Python tool to discover, download, parse, normalize and store the XLSX files published by the BCRA (Central Bank of Argentina) as analytics-ready datasets.
 
 > Read this document in Spanish: [README.es.md](README.es.md)
