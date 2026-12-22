@@ -142,3 +142,244 @@ def test_discovery_bounds_publication_pages_fetched() -> None:
         discover_files(request, client=client)
 
     assert len(requested_publications) == 100
+
+
+def test_discovery_does_not_use_api_fallback_for_spoofed_bcra_host() -> None:
+    """Do not call the BCRA search API for lookalike hosts."""
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Record requests and return an empty page."""
+        requested.append(str(request.url))
+        return httpx.Response(200, text="<html></html>")
+
+    transport = httpx.MockTransport(handler)
+    request = DiscoveryRequest(
+        source_url="https://bcra.gob.ar.evil.example/informe-de-pagos-minoristas",
+        match_rules=[r"\.xlsx$"],
+    )
+    with (
+        httpx.Client(transport=transport) as client,
+        pytest.raises(ValueError, match="No matching XLSX files"),
+    ):
+        discover_files(request, client=client)
+
+    assert requested == ["https://bcra.gob.ar.evil.example/informe-de-pagos-minoristas"]
+
+
+def test_discovery_skips_publication_and_candidate_links_on_other_hosts() -> None:
+    """Ignore publication pages and workbook links hosted outside the source."""
+    index_html = """
+    <html>
+      <a href="https://evil.example/publicaciones/report/">evil publication</a>
+      <a href="/publicaciones/report/">good publication</a>
+      <a href="https://evil.example/archivos/2026-06.xlsx">evil xlsx</a>
+    </html>
+    """
+    report_html = (
+        "<html>"
+        '<a href="/archivos/series-informe-pagos-minoristas-2026-05.xlsx">xlsx</a>'
+        "</html>"
+    )
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Serve the index and allowed publication page."""
+        url = str(request.url)
+        requested.append(url)
+        if url == "https://example.com/informe-de-pagos-minoristas":
+            return httpx.Response(200, text=index_html)
+        if url == "https://example.com/publicaciones/report/":
+            return httpx.Response(200, text=report_html)
+        return httpx.Response(404, text="not found")
+
+    transport = httpx.MockTransport(handler)
+    request = DiscoveryRequest(
+        source_url="https://example.com/informe-de-pagos-minoristas",
+        match_rules=[r"\.xlsx$"],
+    )
+    with httpx.Client(transport=transport) as client:
+        result = discover_files(request, client=client)
+
+    assert requested == [
+        "https://example.com/informe-de-pagos-minoristas",
+        "https://example.com/publicaciones/report/",
+    ]
+    assert [candidate.url for candidate in result.candidates] == [
+        "https://example.com/archivos/series-informe-pagos-minoristas-2026-05.xlsx"
+    ]
+
+
+def test_discovery_rejects_redirect_to_disallowed_host() -> None:
+    """Reject discovery redirects that leave the allowed source host."""
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Redirect the source page to a disallowed host."""
+        url = str(request.url)
+        requested.append(url)
+        if url == "https://example.com/informe-de-pagos-minoristas":
+            return httpx.Response(
+                302,
+                headers={"Location": "https://evil.example/publicaciones/report/"},
+            )
+        return httpx.Response(
+            200,
+            text='<html><a href="/x.xlsx">x</a></html>',
+        )
+
+    transport = httpx.MockTransport(handler)
+    request = DiscoveryRequest(
+        source_url="https://example.com/informe-de-pagos-minoristas",
+        match_rules=[r"\.xlsx$"],
+    )
+    with (
+        httpx.Client(transport=transport, follow_redirects=True) as client,
+        pytest.raises(ValueError, match="Redirect"),
+    ):
+        discover_files(request, client=client)
+
+    assert requested == ["https://example.com/informe-de-pagos-minoristas"]
+
+
+def test_discovery_skips_publication_redirect_to_disallowed_host() -> None:
+    """Log and skip a publication redirect that leaves the allowed host."""
+    index_html = """
+    <html>
+      <a href="/publicaciones/evil-redirect/">evil redirect</a>
+      <a href="/publicaciones/working/">working</a>
+    </html>
+    """
+    working_html = (
+        "<html>"
+        '<a href="/archivos/series-informe-pagos-minoristas-2026-03.xlsx">xlsx</a>'
+        "</html>"
+    )
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Redirect one publication and serve the other."""
+        url = str(request.url)
+        requested.append(url)
+        if url == "https://example.com/informe-de-pagos-minoristas":
+            return httpx.Response(200, text=index_html)
+        if url == "https://example.com/publicaciones/evil-redirect/":
+            return httpx.Response(
+                302,
+                headers={"Location": "https://evil.example/publicaciones/steal/"},
+            )
+        if url == "https://example.com/publicaciones/working/":
+            return httpx.Response(200, text=working_html)
+        return httpx.Response(404, text="not found")
+
+    transport = httpx.MockTransport(handler)
+    request = DiscoveryRequest(
+        source_url="https://example.com/informe-de-pagos-minoristas",
+        match_rules=[r"\.xlsx$"],
+    )
+    with httpx.Client(transport=transport) as client:
+        result = discover_files(request, client=client)
+
+    assert "https://evil.example/publicaciones/steal/" not in requested
+    assert result.selected.url == (
+        "https://example.com/archivos/series-informe-pagos-minoristas-2026-03.xlsx"
+    )
+
+
+def test_discovery_follows_redirect_within_allowed_host() -> None:
+    """Follow a redirect that stays on the allowed source host."""
+    target_html = '<html><a href="/archivos/2026-05.xlsx">x</a></html>'
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Redirect within the source host and serve the final page."""
+        url = str(request.url)
+        requested.append(url)
+        if url == "https://example.com/informe":
+            return httpx.Response(302, headers={"Location": "/informe-final"})
+        if url == "https://example.com/informe-final":
+            return httpx.Response(200, text=target_html)
+        return httpx.Response(404, text="not found")
+
+    transport = httpx.MockTransport(handler)
+    request = DiscoveryRequest(
+        source_url="https://example.com/informe",
+        match_rules=[r"\.xlsx$"],
+    )
+    with httpx.Client(transport=transport) as client:
+        result = discover_files(request, client=client)
+
+    assert requested == [
+        "https://example.com/informe",
+        "https://example.com/informe-final",
+    ]
+    assert result.selected.url == "https://example.com/archivos/2026-05.xlsx"
+
+
+def test_discovery_api_fallback_skips_permalinks_on_other_hosts() -> None:
+    """Ignore API hits whose permalink leaves the BCRA host."""
+    api_payload: dict = {
+        "hits": {
+            "hits": [
+                {
+                    "_source": {
+                        "permalink": "https://evil.example/publicaciones/report/"
+                    }
+                },
+                {
+                    "_source": {
+                        "permalink": "https://www.bcra.gob.ar/publicaciones/report/"
+                    }
+                },
+            ]
+        }
+    }
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Serve the BCRA index, API response and publication pages."""
+        url = str(request.url)
+        requested.append(url)
+        if url == "https://www.bcra.gob.ar/informe":
+            return httpx.Response(200, text="<html></html>")
+        if url.startswith("https://svc-index.bcra.gob.ar/search/"):
+            return httpx.Response(200, json=api_payload)
+        if url == "https://www.bcra.gob.ar/publicaciones/report/":
+            return httpx.Response(
+                200,
+                text=(
+                    "<html>"
+                    '<a href="https://evil.example/archivos/evil.xlsx">evil</a>'
+                    '<a href="/archivos/2026-05.xlsx">good</a>'
+                    "</html>"
+                ),
+            )
+        if url == "https://evil.example/publicaciones/report/":
+            return httpx.Response(
+                200,
+                text='<html><a href="/archivos/evil.xlsx">x</a></html>',
+            )
+        return httpx.Response(404, text="not found")
+
+    transport = httpx.MockTransport(handler)
+    request = DiscoveryRequest(
+        source_url="https://www.bcra.gob.ar/informe",
+        match_rules=[r"\.xlsx$"],
+    )
+    with httpx.Client(transport=transport) as client:
+        result = discover_files(request, client=client)
+
+    assert "https://evil.example/publicaciones/report/" not in requested
+    assert [candidate.url for candidate in result.candidates] == [
+        "https://www.bcra.gob.ar/archivos/2026-05.xlsx"
+    ]
+
+
+def test_discovery_rejects_non_http_source_url() -> None:
+    """Reject discovery source URLs that do not use HTTP or HTTPS."""
+    request = DiscoveryRequest(
+        source_url="file:///etc/passwd",
+        match_rules=[r"\.xlsx$"],
+    )
+    with pytest.raises(ValueError, match="http"):
+        discover_files(request)

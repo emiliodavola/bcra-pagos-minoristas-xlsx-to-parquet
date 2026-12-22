@@ -13,9 +13,16 @@ import httpx
 
 from .logging_utils import get_logger, log_event
 from .models import DiscoveredFile, DiscoveryRequest, DiscoveryResult
+from .security import (
+    MAX_REDIRECTS,
+    allowed_host_suffixes,
+    get_redirect_target,
+    is_allowed_url,
+)
 
 _LOGGER = get_logger(__name__)
 _MAX_PUBLICATION_PAGES: int = 100
+_BCRA_HOST_SUFFIX: str = "bcra.gob.ar"
 
 
 class _LinkCollector(HTMLParser):
@@ -40,6 +47,56 @@ class _LinkCollector(HTMLParser):
                 self.links.append(value)
 
 
+def _get_allowed(
+    client: httpx.Client,
+    url: str,
+    allowed_suffixes: tuple[str, ...],
+    *,
+    timeout: float | None = None,
+    headers: dict[str, str] | None = None,
+) -> httpx.Response:
+    """Perform a GET request while following only allowed-host redirects.
+
+    Args:
+        client: HTTP client used to send the request.
+        url: Initial URL to request.
+        allowed_suffixes: Host suffixes permitted for redirects.
+        timeout: Optional per-request timeout in seconds.
+        headers: Optional headers sent with every request.
+
+    Returns:
+        The final non-redirect HTTP response.
+
+    Raises:
+        ValueError: If too many redirects occur or a redirect is disallowed.
+    """
+    current_url: str = url
+    request_headers: dict[str, str] = headers or {}
+    for _ in range(MAX_REDIRECTS + 1):
+        if timeout is None:
+            response = client.get(
+                current_url,
+                follow_redirects=False,
+                headers=request_headers,
+            )
+        else:
+            response = client.get(
+                current_url,
+                follow_redirects=False,
+                headers=request_headers,
+                timeout=timeout,
+            )
+        redirect_url: str | None = get_redirect_target(
+            response, current_url, allowed_suffixes
+        )
+        if redirect_url is None:
+            response.raise_for_status()
+            return response
+        response.close()
+        current_url = redirect_url
+    raise ValueError("Too many redirects during discovery.")
+
+
 def discover_files(
     request: DiscoveryRequest,
     *,
@@ -55,27 +112,34 @@ def discover_files(
         Discovery result with all candidates and the selected file.
 
     Raises:
-        ValueError: If no candidate files match the configured rules.
+        ValueError: If no candidate files match the configured rules or the
+            source URL is not an allowed HTTP(S) URL.
     """
+    allowed_suffixes: tuple[str, ...] = allowed_host_suffixes(request.source_url)
     link_collector = _LinkCollector()
     close_client = False
     if client is None:
-        client = httpx.Client(follow_redirects=True)
+        client = httpx.Client(follow_redirects=False)
         close_client = True
     try:
-        response = client.get(request.source_url)
-        response.raise_for_status()
+        response = _get_allowed(client, request.source_url, allowed_suffixes)
         link_collector.feed(response.text)
 
         candidates = _build_candidates(
-            request.source_url, link_collector.links, request.match_rules
+            request.source_url,
+            link_collector.links,
+            request.match_rules,
+            allowed_suffixes,
         )
-        publication_links = _publication_links(request.source_url, link_collector.links)
+        publication_links = _publication_links(
+            request.source_url, link_collector.links, allowed_suffixes
+        )
         for publication in publication_links[:_MAX_PUBLICATION_PAGES]:
             try:
-                publication_response = client.get(publication)
-                publication_response.raise_for_status()
-            except (httpx.HTTPError, httpx.InvalidURL) as exc:
+                publication_response = _get_allowed(
+                    client, publication, allowed_suffixes
+                )
+            except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
                 log_event(
                     _LOGGER,
                     "discovery.publication_failed",
@@ -90,11 +154,12 @@ def discover_files(
                     publication,
                     publication_collector.links,
                     request.match_rules,
+                    allowed_suffixes,
                 )
             )
 
         # Fallback: if no XLSX found on main page, try BCRA search API
-        if not candidates and "bcra.gob.ar" in request.source_url:
+        if not candidates and is_allowed_url(request.source_url, (_BCRA_HOST_SUFFIX,)):
             candidates.extend(_discover_via_api(request, client))
     finally:
         if close_client:
@@ -136,6 +201,7 @@ def _build_candidates(
     source_url: str,
     links: Iterable[str],
     match_rules: Iterable[str],
+    allowed_suffixes: tuple[str, ...],
 ) -> list[DiscoveredFile]:
     """Build discovered file candidates from HTML links.
 
@@ -143,6 +209,7 @@ def _build_candidates(
         source_url: Base URL used to resolve relative links.
         links: Raw ``href`` values collected from the page.
         match_rules: Regex rules used to match candidate URLs or filenames.
+        allowed_suffixes: Host suffixes permitted for candidate links.
 
     Returns:
         Matching candidate files in link order.
@@ -151,6 +218,8 @@ def _build_candidates(
     candidates: list[DiscoveredFile] = []
     for link in links:
         resolved = urljoin(source_url, link)
+        if not is_allowed_url(resolved, allowed_suffixes):
+            continue
         filename = Path(urlparse(resolved).path).name
         if not filename:
             continue
@@ -168,12 +237,17 @@ def _build_candidates(
     return candidates
 
 
-def _publication_links(source_url: str, links: Iterable[str]) -> list[str]:
+def _publication_links(
+    source_url: str,
+    links: Iterable[str],
+    allowed_suffixes: tuple[str, ...],
+) -> list[str]:
     """Return unique publication page links found in the HTML.
 
     Args:
         source_url: Base URL used to resolve relative links.
         links: Raw ``href`` values collected from the page.
+        allowed_suffixes: Host suffixes permitted for publication links.
 
     Returns:
         Sorted publication page URLs.
@@ -181,6 +255,8 @@ def _publication_links(source_url: str, links: Iterable[str]) -> list[str]:
     publications: list[str] = []
     for link in links:
         resolved = urljoin(source_url, link)
+        if not is_allowed_url(resolved, allowed_suffixes):
+            continue
         if "/publicaciones/" in urlparse(resolved).path:
             publications.append(resolved)
     return sorted(set(publications))
@@ -199,14 +275,17 @@ def _discover_via_api(
         Candidate files discovered through the API.
     """
     candidates: list[DiscoveredFile] = []
+    bcra_suffixes: tuple[str, ...] = (_BCRA_HOST_SUFFIX,)
 
     # Try to find publication pages via the BCRA search API
     api_url = "https://svc-index.bcra.gob.ar"
     try:
-        response = client.get(
+        response = _get_allowed(
+            client,
             f"{api_url}/search/?q=mensual+pagos+minoristas",
-            headers={"Accept": "application/json"},
+            bcra_suffixes,
             timeout=30,
+            headers={"Accept": "application/json"},
         )
 
         if response.status_code == 200:
@@ -219,25 +298,34 @@ def _discover_via_api(
                 # Only consider publication pages (not events or other types)
                 if "publicaciones" not in permalink:
                     continue
+                if not is_allowed_url(permalink, bcra_suffixes):
+                    continue
 
                 # Fetch this publication page to extract XLSX links
                 try:
-                    pub_response = client.get(permalink, timeout=30)
+                    pub_response = _get_allowed(
+                        client, permalink, bcra_suffixes, timeout=30
+                    )
                     if pub_response.status_code == 200:
                         pub_collector = _LinkCollector()
                         pub_collector.feed(pub_response.text)
 
                         for link in pub_collector.links:
-                            if ".xlsx" in link.lower():
-                                resolved_url = urljoin(permalink, link)
-                                filename = Path(urlparse(resolved_url).path).name
-                                candidates.append(
-                                    DiscoveredFile(
-                                        url=resolved_url,
-                                        filename=filename or "pagos-minoristas",
-                                        version=None,
-                                    )
+                            if ".xlsx" not in link.lower():
+                                continue
+                            resolved_url = urljoin(permalink, link)
+                            if not is_allowed_url(resolved_url, bcra_suffixes):
+                                continue
+                            filename = Path(urlparse(resolved_url).path).name
+                            if not filename:
+                                continue
+                            candidates.append(
+                                DiscoveredFile(
+                                    url=resolved_url,
+                                    filename=filename,
+                                    version=None,
                                 )
+                            )
                 except (httpx.HTTPError, ValueError) as exc:
                     log_event(
                         _LOGGER,

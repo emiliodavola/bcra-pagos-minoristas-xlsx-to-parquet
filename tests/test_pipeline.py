@@ -28,6 +28,10 @@ from bcra_pagos_minoristas.pipeline import (
     run_parse,
 )
 
+_XLSX_MEDIA_TYPE: str = (
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+)
+
 
 def _make_sample_xlsx(path: Path) -> None:
     """Create a minimal sample XLSX file for integration tests."""
@@ -68,7 +72,11 @@ class TestRunFetchIntegration:
             """Serve mock XLSX or discovery HTML based on the request URL."""
             url = str(request.url)
             if "test-2024-05.xlsx" in url:
-                return httpx.Response(200, content=xlsx_content)
+                return httpx.Response(
+                    200,
+                    content=xlsx_content,
+                    headers={"Content-Type": _XLSX_MEDIA_TYPE},
+                )
             return httpx.Response(200, text=html)
 
         transport = httpx.MockTransport(handler)
@@ -215,7 +223,11 @@ class TestFullPipelineIntegration:
             """Serve mock XLSX or discovery HTML based on the request URL."""
             url = str(request.url)
             if "test-2024-05.xlsx" in url:
-                return httpx.Response(200, content=xlsx_content)
+                return httpx.Response(
+                    200,
+                    content=xlsx_content,
+                    headers={"Content-Type": _XLSX_MEDIA_TYPE},
+                )
             return httpx.Response(200, text=html)
 
         transport = httpx.MockTransport(handler)
@@ -278,7 +290,11 @@ class TestFullPipelineIntegration:
             if "test-2024-01.xlsx" in url:
                 return httpx.Response(503, text="unavailable")
             if "test-2024-05.xlsx" in url:
-                return httpx.Response(200, content=xlsx_content)
+                return httpx.Response(
+                    200,
+                    content=xlsx_content,
+                    headers={"Content-Type": _XLSX_MEDIA_TYPE},
+                )
             return httpx.Response(200, text=html)
 
         transport = httpx.MockTransport(handler)
@@ -368,7 +384,11 @@ class TestEdgeCasesPipeline:
 
         def handler(request: httpx.Request) -> httpx.Response:
             """Return a fixed XLSX response for every request."""
-            return httpx.Response(200, content=xlsx_content)
+            return httpx.Response(
+                200,
+                content=xlsx_content,
+                headers={"Content-Type": _XLSX_MEDIA_TYPE},
+            )
 
         transport = httpx.MockTransport(handler)
 

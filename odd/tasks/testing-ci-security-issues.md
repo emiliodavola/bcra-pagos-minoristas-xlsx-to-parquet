@@ -22,7 +22,7 @@ Test runner: `uv run python -m pytest` (offline, deterministic); checks `uv run 
 
 ### Phase 2 — Security boundaries
 
-- T2 S2 (#28) branch `fix/28-download-security-boundaries`; pending
+- T2 S2 (#28) branch `fix/28-download-security-boundaries`; done (eec1291, 8c04ba3)
   - Discovery: validate `source_url` and publication links with `urlparse(...).hostname` allowlist/suffix rules; skip disallowed links.
   - Download: restrict redirects to allowed hosts, enforce maximum size and content-type/extension checks, and validate target filenames.
   - Add offline `httpx.MockTransport` tests for each rejection path; update `specs/001-discovery.md` and `specs/002-download.md` if contracts change.
@@ -52,3 +52,4 @@ Test runner: `uv run python -m pytest` (offline, deterministic); checks `uv run 
 - L1: "quiero que agregues a AGENTS.md la obligacion de usar los templates de .github/ además armate el roadmap para implementar los issues tipo testing, ci y security"
 - L2: Planning evidence (2026-12-22): open issues labeled `testing`/`ci`/`security` are #30, #31, #32 and #28. Local suite: 75 passed, total coverage 86% (discovery 79%, parser 78%, download 85%, storage 85%). `mypy src/ tests/` reports 15 errors in `tests/test_pipeline.py`. Tests currently create `data/raw/test-2024-05.xlsx`. Workflows already use `@v7` actions and no black/isort steps. Phase order: #30 first to guarantee test isolation, #28 before #32 so new tests pin the security boundaries, #31 last so blocking mypy sees the final code.
 - L3: #30 implemented on `fix/30-test-data-isolation`: autouse `guard_repository_data_dir` in `tests/conftest.py`, isolated `config` fixture and `TestRunFetchIntegration.test_run_fetch_discovers_and_downloads` to `tmp_path`; observed RED (guard caught `data/raw/test-2024-05.xlsx`) then GREEN (75 passed, Ruff and pre-commit pass); commit e83d3a5.
+- L4: #28 implemented on `fix/28-download-security-boundaries`: shared host/redirect validation in `security.py`; discovery host/link/redirect/API restrictions; download redirect, size, content-type and filename checks; specs updated. Independent verifier PASS; advisories addressed with invalid Windows filename characters and extra boundary tests. 100 tests pass, Ruff and pre-commit pass; commits eec1291 and 8c04ba3.
