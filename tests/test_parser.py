@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from bcra_pagos_minoristas_xlsx_to_parquet.parser import parse_workbook
+from bcra_pagos_minoristas.parser import parse_workbook
 
 
 def test_parser_detects_header_row(tmp_path) -> None:

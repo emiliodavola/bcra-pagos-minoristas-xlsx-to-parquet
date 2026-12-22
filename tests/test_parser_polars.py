@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from bcra_pagos_minoristas_xlsx_to_parquet.parser import parse_workbook
+from bcra_pagos_minoristas.parser import parse_workbook
 
 
 def _make_sample_excel(tmp_path, rows):

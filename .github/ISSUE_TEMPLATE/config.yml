@@ -2,8 +2,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Documentation
-    url: https://github.com/emiliodavola/bcra-pagos-minoristas-xlsx-to-parquet#readme
+    url: https://github.com/emiliodavola/bcra-pagos-minoristas#readme
     about: Installation, configuration, CLI usage, outputs, and metadata formats.
   - name: Contributing guide
-    url: https://github.com/emiliodavola/bcra-pagos-minoristas-xlsx-to-parquet/blob/main/CONTRIBUTING.md
+    url: https://github.com/emiliodavola/bcra-pagos-minoristas/blob/main/CONTRIBUTING.md
     about: Setup, testing expectations, and pull request guidelines.

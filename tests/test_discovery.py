@@ -2,8 +2,8 @@
 
 import httpx
 
-from bcra_pagos_minoristas_xlsx_to_parquet.discovery import discover_files
-from bcra_pagos_minoristas_xlsx_to_parquet.models import DiscoveryRequest
+from bcra_pagos_minoristas.discovery import discover_files
+from bcra_pagos_minoristas.models import DiscoveryRequest
 
 
 def test_discovery_selects_highest_version() -> None:

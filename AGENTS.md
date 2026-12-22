@@ -4,7 +4,7 @@ Guidance for coding agents working on this repository.
 
 ## Project overview
 
-`bcra-pagos-minoristas-xlsx-to-parquet` is a Python ETL pipeline that discovers, downloads,
+`bcra-pagos-minoristas` is a Python ETL pipeline that discovers, downloads,
 parses, normalizes and stores XLSX files published by the BCRA (Central Bank of Argentina)
 as analytics-ready Parquet (or Delta Lake) datasets.
 
@@ -14,7 +14,7 @@ Pipeline: **Discovery -> Download -> Parse -> Normalize -> Storage**.
 
 - Python **3.12+** (pinned in `.python-version` and `pyproject.toml`).
 - Use **uv** for dependency management and command execution. Avoid `pip`/`venv`.
-- Console script: `bcra-pagos-minoristas-xlsx-to-parquet = bcra_pagos_minoristas_xlsx_to_parquet:main`.
+- Console script: `bcra-pagos-minoristas = bcra_pagos_minoristas:main`.
 
 Common commands:
 
@@ -37,7 +37,7 @@ and testing expectations (`008-testing.md`).
 
 | File | Responsibility |
 |------|----------------|
-| `src/bcra_pagos_minoristas_xlsx_to_parquet/config.py` | TOML + `BCRA__*` env config loading into Pydantic models (`bcra.toml`). |
+| `src/bcra_pagos_minoristas/config.py` | TOML + `BCRA__*` env config loading into Pydantic models (`bcra.toml`). |
 | `discovery.py` | Scrapes candidate XLSX links from the BCRA index/publication pages; fallback to the BCRA search API; picks/orders candidates by version. |
 | `download.py` | Streaming HTTP downloads with retries, SHA-256 verification, atomic replace and cache reuse. |
 | `parser.py` | Workbook parsing with multi-row header detection and Polars/Pandas outputs. |

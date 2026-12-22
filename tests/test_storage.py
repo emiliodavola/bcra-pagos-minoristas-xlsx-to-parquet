@@ -2,11 +2,11 @@
 
 import pandas as pd
 
-from bcra_pagos_minoristas_xlsx_to_parquet.models import (
+from bcra_pagos_minoristas.models import (
     NormalizedDataset,
     StorageRequest,
 )
-from bcra_pagos_minoristas_xlsx_to_parquet.storage import store_dataset
+from bcra_pagos_minoristas.storage import store_dataset
 
 
 def test_storage_writes_parquet(tmp_path) -> None:
