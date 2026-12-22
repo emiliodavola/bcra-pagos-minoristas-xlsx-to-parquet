@@ -262,6 +262,44 @@ def _publication_links(
     return sorted(set(publications))
 
 
+def _extract_api_result_urls(data: object) -> list[str]:
+    """Extract result URLs from current and legacy search API payloads.
+
+    Args:
+        data: Parsed JSON payload returned by the BCRA search API.
+
+    Returns:
+        Result URLs in API order; empty when no recognized payload is present.
+    """
+    urls: list[str] = []
+    if not isinstance(data, dict):
+        return urls
+    results: object = data.get("results")
+    if isinstance(results, list):
+        for item in results:
+            if not isinstance(item, dict):
+                continue
+            url: object = item.get("url")
+            if isinstance(url, str) and url:
+                urls.append(url)
+        return urls
+    hits: object = data.get("hits")
+    if isinstance(hits, dict):
+        hit_items: object = hits.get("hits")
+        if isinstance(hit_items, list):
+            for hit in hit_items:
+                if not isinstance(hit, dict):
+                    continue
+                source: object = hit.get("_source")
+                if not isinstance(source, dict):
+                    continue
+                permalink: object = source.get("permalink")
+                if isinstance(permalink, str) and permalink:
+                    urls.append(permalink)
+            return urls
+    return urls
+
+
 def _discover_via_api(
     request: DiscoveryRequest, client: httpx.Client
 ) -> list[DiscoveredFile]:
@@ -282,19 +320,16 @@ def _discover_via_api(
     try:
         response = _get_allowed(
             client,
-            f"{api_url}/search/?q=mensual+pagos+minoristas",
+            f"{api_url}/search/?q=mensual+pagos+minoristas&size=100",
             bcra_suffixes,
             timeout=30,
             headers={"Accept": "application/json"},
         )
 
         if response.status_code == 200:
-            data = response.json()
+            data: object = response.json()
 
-            for hit in data.get("hits", {}).get("hits", [])[:50]:
-                src = hit.get("_source", {})
-                permalink = src.get("permalink", "")
-
+            for permalink in _extract_api_result_urls(data)[:_MAX_PUBLICATION_PAGES]:
                 # Only consider publication pages (not events or other types)
                 if "publicaciones" not in permalink:
                     continue
@@ -323,7 +358,7 @@ def _discover_via_api(
                                 DiscoveredFile(
                                     url=resolved_url,
                                     filename=filename,
-                                    version=None,
+                                    version=_extract_version(filename),
                                 )
                             )
                 except (httpx.HTTPError, ValueError) as exc:
