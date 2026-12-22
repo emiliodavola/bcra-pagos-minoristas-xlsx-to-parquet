@@ -1,6 +1,6 @@
 [project]
 name = "bcra-pagos-minoristas"
-version = "0.1.0"
+version = "0.2.0"
 description = "ETL pipeline to discover, download, parse, normalize and store BCRA minor payment data from XLSX to Parquet"
 readme = "README.md"
 authors = [
