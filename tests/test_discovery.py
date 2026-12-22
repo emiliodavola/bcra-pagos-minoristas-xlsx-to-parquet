@@ -517,6 +517,62 @@ def test_discovery_api_fallback_supports_current_results_payload() -> None:
     assert result.selected.version == "2026.07"
 
 
+def test_discovery_uses_configured_api_url_and_timeout() -> None:
+    """Use configured search API URL and timeout for discovery requests."""
+    api_payload: dict = {
+        "results": [
+            {
+                "url": (
+                    "https://www.bcra.gob.ar/publicaciones/"
+                    "informe-mensual-de-pagos-minoristas-julio-de-2026/"
+                )
+            }
+        ]
+    }
+    requested: list[str] = []
+    seen_timeouts: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Serve discovery pages and record request timeout values."""
+        url = str(request.url)
+        requested.append(url)
+        timeout_ext = request.extensions.get("timeout")
+        if isinstance(timeout_ext, dict):
+            read_timeout = timeout_ext.get("read")
+            if isinstance(read_timeout, (int, float)):
+                seen_timeouts.append(float(read_timeout))
+        if url == "https://www.bcra.gob.ar/informe":
+            return httpx.Response(200, text="<html></html>")
+        if url.startswith("https://search.example.com/search/"):
+            return httpx.Response(200, json=api_payload)
+        if url == (
+            "https://www.bcra.gob.ar/publicaciones/"
+            "informe-mensual-de-pagos-minoristas-julio-de-2026/"
+        ):
+            return httpx.Response(
+                200,
+                text='<html><a href="/archivos/2026-07.xlsx">x</a></html>',
+            )
+        return httpx.Response(404, text="not found")
+
+    transport = httpx.MockTransport(handler)
+    request = DiscoveryRequest(
+        source_url="https://www.bcra.gob.ar/informe",
+        match_rules=[r"\.xlsx$"],
+        api_url="https://search.example.com",
+        timeout_seconds=7,
+    )
+    with httpx.Client(transport=transport) as client:
+        result = discover_files(request, client=client)
+
+    assert result.selected.url == "https://www.bcra.gob.ar/archivos/2026-07.xlsx"
+    assert any(
+        url.startswith("https://search.example.com/search/") for url in requested
+    )
+    assert seen_timeouts
+    assert all(value == 7.0 for value in seen_timeouts)
+
+
 @pytest.mark.parametrize(
     ("high_filename", "low_filename", "expected_version"),
     [

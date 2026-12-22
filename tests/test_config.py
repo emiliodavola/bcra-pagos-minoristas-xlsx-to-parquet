@@ -44,6 +44,20 @@ def test_load_config_reads_explicit_file(tmp_path: Path) -> None:
     assert config.download.timeout_seconds == 12
 
 
+def test_load_config_reads_source_api_settings(tmp_path: Path) -> None:
+    """Load API URL and timeout settings from the source section."""
+    config_path = tmp_path / "source.toml"
+    config_path.write_text(
+        '[source]\napi_url = "https://search.example.com"\ntimeout_seconds = 12\n',
+        encoding="utf-8",
+    )
+
+    config = load_config(config_path)
+
+    assert config.source.api_url == "https://search.example.com"
+    assert config.source.timeout_seconds == 12
+
+
 def test_load_config_rejects_unknown_keys(tmp_path: Path) -> None:
     """Reject unknown configuration keys instead of silently ignoring them."""
     config_path = tmp_path / "unknown.toml"
@@ -94,6 +108,8 @@ def test_load_config_applies_typed_env_overrides(
     """Apply boolean, integer and JSON list environment overrides."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("BCRA__SOURCE__MODE", "all")
+    monkeypatch.setenv("BCRA__SOURCE__API_URL", "https://search.example.com")
+    monkeypatch.setenv("BCRA__SOURCE__TIMEOUT_SECONDS", "7")
     monkeypatch.setenv("BCRA__DOWNLOAD__RETRIES", "5")
     monkeypatch.setenv("BCRA__DOWNLOAD__TIMEOUT_SECONDS", "45")
     monkeypatch.setenv("BCRA__PARSER__ENGINE", "pandas")
@@ -106,6 +122,8 @@ def test_load_config_applies_typed_env_overrides(
     config = load_config()
 
     assert config.source.mode == "all"
+    assert config.source.api_url == "https://search.example.com"
+    assert config.source.timeout_seconds == 7
     assert config.download.retries == 5
     assert config.download.timeout_seconds == 45
     assert config.parser.engine == "pandas"

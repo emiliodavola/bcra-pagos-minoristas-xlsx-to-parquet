@@ -46,6 +46,8 @@ def run_fetch(config: AppConfig, *, client: httpx.Client | None = None) -> dict:
     discovery_request = DiscoveryRequest(
         source_url=config.source.url,
         match_rules=config.source.match_rules,
+        api_url=config.source.api_url,
+        timeout_seconds=config.source.timeout_seconds,
     )
     discovery_result = discover_files(discovery_request, client=client)
     candidates = _select_candidates(config, discovery_result)

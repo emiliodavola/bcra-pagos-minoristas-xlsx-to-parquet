@@ -16,6 +16,8 @@ class DiscoveryRequest(BaseModel):
 
     source_url: str
     match_rules: list[str]
+    api_url: str = "https://svc-index.bcra.gob.ar"
+    timeout_seconds: int = Field(default=30, gt=0)
 
 
 class DiscoveredFile(BaseModel):

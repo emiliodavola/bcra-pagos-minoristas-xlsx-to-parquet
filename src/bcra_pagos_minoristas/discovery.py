@@ -122,7 +122,12 @@ def discover_files(
         client = httpx.Client(follow_redirects=False)
         close_client = True
     try:
-        response = _get_allowed(client, request.source_url, allowed_suffixes)
+        response = _get_allowed(
+            client,
+            request.source_url,
+            allowed_suffixes,
+            timeout=request.timeout_seconds,
+        )
         link_collector.feed(response.text)
 
         candidates = _build_candidates(
@@ -137,7 +142,10 @@ def discover_files(
         for publication in publication_links[:_MAX_PUBLICATION_PAGES]:
             try:
                 publication_response = _get_allowed(
-                    client, publication, allowed_suffixes
+                    client,
+                    publication,
+                    allowed_suffixes,
+                    timeout=request.timeout_seconds,
                 )
             except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
                 log_event(
@@ -316,13 +324,14 @@ def _discover_via_api(
     bcra_suffixes: tuple[str, ...] = (_BCRA_HOST_SUFFIX,)
 
     # Try to find publication pages via the BCRA search API
-    api_url = "https://svc-index.bcra.gob.ar"
+    api_url = request.api_url.rstrip("/")
     try:
+        api_suffixes: tuple[str, ...] = allowed_host_suffixes(request.api_url)
         response = _get_allowed(
             client,
             f"{api_url}/search/?q=mensual+pagos+minoristas&size=100",
-            bcra_suffixes,
-            timeout=30,
+            api_suffixes,
+            timeout=request.timeout_seconds,
             headers={"Accept": "application/json"},
         )
 
@@ -339,7 +348,10 @@ def _discover_via_api(
                 # Fetch this publication page to extract XLSX links
                 try:
                     pub_response = _get_allowed(
-                        client, permalink, bcra_suffixes, timeout=30
+                        client,
+                        permalink,
+                        bcra_suffixes,
+                        timeout=request.timeout_seconds,
                     )
                     if pub_response.status_code == 200:
                         pub_collector = _LinkCollector()

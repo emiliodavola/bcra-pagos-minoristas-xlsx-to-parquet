@@ -23,6 +23,8 @@ class SourceConfig(_StrictConfigModel):
     url: str = "https://www.bcra.gob.ar"
     match_rules: list[str] = Field(default_factory=lambda: [r"\.xlsx$"])
     mode: Literal["latest", "all"] = "latest"
+    api_url: str = "https://svc-index.bcra.gob.ar"
+    timeout_seconds: int = Field(default=30, gt=0)
 
 
 class DownloadConfig(_StrictConfigModel):
