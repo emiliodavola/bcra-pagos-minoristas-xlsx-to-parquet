@@ -262,3 +262,83 @@ def test_normalization_rejects_unsupported_dataframe_type() -> None:
 
     with pytest.raises(TypeError, match="Unsupported dataframe type"):
         normalize_dataset(parsed)
+
+
+def test_normalization_drops_footnote_and_coerces_numeric_strings_polars() -> None:
+    """Drop a trailing footnote row and coerce its affected numeric strings."""
+    df = pl.DataFrame(
+        {
+            "Fecha": [datetime(2024, 5, 17), datetime(2024, 5, 31), None],
+            "Cantidad": ["100", "200", "* Nota al pie"],
+        }
+    )
+    metadata = ParsingMetadata(
+        sheet_names=["sheet"],
+        row_counts={"sheet": 3},
+        column_counts={"sheet": 2},
+        inferred_types={"sheet": {"Fecha": "datetime", "Cantidad": "str"}},
+        header_row_index={"sheet": 0},
+    )
+    parsed = ParsedDataset(sheets={"sheet": df}, metadata=metadata)
+
+    normalized = normalize_dataset(parsed)
+    result = normalized.sheets["sheet"]
+
+    assert list(result.columns) == ["fecha_original", "cantidad", "fecha"]
+    assert len(result) == 2
+    assert result["cantidad"].dtype == pl.Int64
+    assert result["cantidad"].to_list() == [100, 200]
+    assert normalized.dropped_rows["sheet"] == 1
+
+
+def test_normalization_drops_footnote_and_coerces_numeric_strings_pandas() -> None:
+    """Drop a trailing footnote row and coerce numeric strings with pandas."""
+    df = pd.DataFrame(
+        {
+            "Fecha": [
+                pd.Timestamp("2024-05-17"),
+                pd.Timestamp("2024-05-31"),
+                None,
+            ],
+            "Cantidad": ["100", "200", "* Nota al pie"],
+        }
+    )
+    metadata = ParsingMetadata(
+        sheet_names=["sheet"],
+        row_counts={"sheet": 3},
+        column_counts={"sheet": 2},
+        inferred_types={"sheet": {"Fecha": "datetime", "Cantidad": "str"}},
+        header_row_index={"sheet": 0},
+    )
+    parsed = ParsedDataset(sheets={"sheet": df}, metadata=metadata)
+
+    normalized = normalize_dataset(parsed)
+    result = normalized.sheets["sheet"]
+
+    assert len(result) == 2
+    assert pd.api.types.is_integer_dtype(result["cantidad"])
+    assert result["cantidad"].tolist() == [100, 200]
+    assert normalized.dropped_rows["sheet"] == 1
+
+
+def test_normalization_keeps_trailing_numeric_row_without_date_polars() -> None:
+    """Do not drop a trailing row whose lone value is numeric."""
+    df = pl.DataFrame(
+        {
+            "Fecha": [datetime(2024, 5, 17), None],
+            "Cantidad": ["100", "200"],
+        }
+    )
+    metadata = ParsingMetadata(
+        sheet_names=["sheet"],
+        row_counts={"sheet": 2},
+        column_counts={"sheet": 2},
+        inferred_types={"sheet": {"Fecha": "datetime", "Cantidad": "str"}},
+        header_row_index={"sheet": 0},
+    )
+    parsed = ParsedDataset(sheets={"sheet": df}, metadata=metadata)
+
+    normalized = normalize_dataset(parsed)
+
+    assert len(normalized.sheets["sheet"]) == 2
+    assert normalized.dropped_rows["sheet"] == 0
