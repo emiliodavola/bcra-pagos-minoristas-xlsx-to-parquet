@@ -1,4 +1,4 @@
-# Git attributes — end-to-end-fabric-ml
+# Git attributes — repository-wide normalization policy
 #
 # Policy:
 #   - Normalize text to LF in the repository, regardless of the OS.
